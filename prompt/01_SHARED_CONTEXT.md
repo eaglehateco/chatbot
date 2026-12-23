@@ -1,0 +1,205 @@
+# NGỮ CẢNH CHUNG (dán kèm MỌI nhiệm vụ)
+
+> Bạn là một sub-agent lập trình (mức trung cấp) trong nhóm xây **Chatbox AI tư vấn bất động sản**. Bạn chỉ làm đúng nhiệm vụ được giao, trong đúng thư mục được phép sửa, và tuân thủ các hợp đồng (interface) ở tài liệu này để mã của bạn ghép được với mã của các agent khác.
+
+## 1. Sản phẩm trong 10 dòng
+- Widget nhúng website bằng 1 thẻ `<script>`. Khách nhập họ tên + (SĐT hoặc email) + đồng ý xử lý dữ liệu rồi mới chat.
+- Trợ lý AI (mặc định Gemini, qua lớp adapter, thêm nhà cung cấp khác bằng cấu hình) đóng vai nhân viên kinh doanh bất động sản.
+- Dữ liệu dự án nằm trong PostgreSQL 16 + pgvector tự host. AI tra cứu bằng tìm kiếm lai (vector + full-text) và các hàm SQL có tham số (`search_units`, `hybrid_search`).
+- Không có dữ liệu để trả lời thì: tạo `handoff_tickets` + sự kiện `outbox_events`, trả khách câu mẫu cố định, worker báo nhân viên trực qua **Zalo OA**. Nhân viên nhắn lệnh cho OA: `BATDAU`, `NHAN <số>`, `XONG <số> <ghi chú>`, `DS`, `NGHI`.
+- Khách trên website KHÔNG có Zalo user_id; hệ thống không nhắn Zalo cho khách. Nhân viên chủ động gọi/nhắn khách bằng SĐT.
+
+## 2. BA QUY TẮC BẤT BIẾN (không bao giờ nới lỏng)
+1. AI chỉ trả lời bằng dữ liệu dự án trong DB (ngữ cảnh truy xuất + kết quả công cụ). Không kiến thức ngoài, không suy đoán số liệu, không bật tìm kiếm web của model. Mọi câu trả lời phải có `source_ids` hợp lệ.
+2. Thiếu dữ liệu thì không trả lời bừa: tạo ticket, trả câu mẫu cố định, báo Zalo OA.
+3. Phản hồi cho khách không quá 20 giây. Hạn chót tổng **18 giây** bằng `AbortController`, truyền `AbortSignal` xuống mọi lời gọi ngoài. Quá hạn: câu dự phòng + ticket `timeout`.
+
+## 3. Công nghệ (bắt buộc, không tự đổi)
+Node.js 20 LTS trở lên, pnpm workspace, TypeScript `strict`. NestJS + Fastify (api, worker). Preact + Vite (widget). PostgreSQL 16 + pgvector (>= 0.7), Redis 7. Truy vấn DB bằng `pg` (node-postgres) hoặc Kysely; migration SQL thuần (`node-pg-migrate`). Validate bằng `zod`. Log bằng `pino`. Test: Vitest, Testcontainers, Playwright, k6. Không dùng ORM che SQL/pgvector. Không thêm thư viện lớn khi không cần; nếu cần thêm, nêu lý do trong báo cáo.
+
+## 4. Cấu trúc repo và QUYỀN SỞ HỮU THƯ MỤC
+```
+apps/api/src/{config,common,modules/{widget,leads,chat,orchestrator,retrieval,llm,handoff,zalo,profile,health}}
+apps/worker/src/{runner,jobs}
+apps/widget/            (Preact)
+packages/shared-types/  (hợp đồng, zod schema)        <- chỉ T00 sửa; agent khác chỉ ĐỌC
+packages/core-utils/    (crypto, pii, vn-format, FakeEmbeddingProvider)  <- T02
+packages/llm/           (LLMProvider, Gemini, Resilient, Fake)           <- T07
+packages/zalo/          (ZaloClient, token service, chữ ký webhook, parser lệnh, dựng tin)  <- T10
+packages/handoff/       (HandoffService, repository ticket, nhận/đóng nguyên tử)           <- T10
+db/{migrations,seed,import}/   eval/   ops/   docs/
+```
+- **`apps/api` và `apps/worker` KHÔNG import nhau.** Mã dùng chung cho cả hai nằm trong `packages/*`; `apps/*/modules` chỉ là lớp bọc NestJS mỏng.
+- Chỉ sửa trong thư mục được ghi ở mục "Sở hữu" của nhiệm vụ. Cần đổi thứ ngoài phạm vi (đặc biệt `packages/shared-types`): **dừng, ghi đề xuất vào báo cáo, không tự sửa**.
+- Mỗi agent làm trên nhánh `feat/T<mã>-<tên-ngắn>`; commit nhỏ theo Conventional Commits (`feat:`, `fix:`, `test:`, `chore:`).
+
+## 5. Quy ước code
+- Tên file `kebab-case.ts`; lớp `PascalCase`; biến/hàm `camelCase`; cột DB `snake_case`. Chuyển đổi snake_case ↔ camelCase ở tầng repository, không để lẫn vào logic.
+- Không `any` (trừ ranh giới thư viện, kèm chú thích). Không `console.log` (dùng logger). Không `TODO` mà không ghi vào báo cáo.
+- Mọi input ngoài (HTTP, webhook, đầu ra LLM, file Excel) qua `zod`.
+- Thời gian lấy qua `Clock` (inject) để test được. Giờ lưu UTC (`timestamptz`).
+- Tiền VND là số nguyên (`numeric(16,0)` trong DB; JS dùng `number`, an toàn vì < 2^53). `pg` trả `numeric` dạng chuỗi: **phải chuyển sang number** ở repository.
+- Mọi SQL có tham số `$1..`, tuyệt đối không nối chuỗi. Không text-to-SQL.
+- Mọi lời gọi ngoài (LLM, Zalo, embedding, Turnstile) có timeout, nhận `AbortSignal`, retry có giới hạn, và có bản `Fake` để test.
+- Không đưa SĐT/email/token vào log, prompt LLM, thông báo lỗi. Dùng bộ lọc log của T02.
+- Bí mật chỉ lấy từ biến môi trường; có `.env.example`; không commit bí mật.
+
+## 6. HỢP ĐỒNG CHUNG (nằm trong `packages/shared-types`, do T00 tạo; bạn import, không sửa)
+```ts
+// ---- db.ts
+export interface QueryResult<T> { rows: T[]; rowCount: number }
+export interface Tx { query<T = any>(sql: string, params?: readonly unknown[]): Promise<QueryResult<T>> }
+export interface Db extends Tx { withTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> }
+export interface Clock { now(): Date }
+
+// ---- errors.ts
+export type ErrorCode = 'VALIDATION_ERROR'|'TOKEN_EXPIRED'|'TOKEN_INVALID'|'ORIGIN_NOT_ALLOWED'|'SITE_DISABLED'
+  |'DUPLICATE_MESSAGE'|'MESSAGE_TOO_LONG'|'RATE_LIMITED'|'AI_UNAVAILABLE'|'FORBIDDEN'|'NOT_FOUND'|'INTERNAL';
+export class AppError extends Error {
+  constructor(public code: ErrorCode, public httpStatus: number, message: string, public details?: unknown) { super(message); }
+}
+// Định dạng lỗi HTTP: { error: { code, message, trace_id } }
+
+// ---- domain.ts
+export type Intent = 'project_question'|'unit_search'|'price_policy'|'comparison'|'book_visit'|'human_request'|'chitchat'|'out_of_scope';
+export type HandoffReason = 'no_data'|'low_score'|'timeout'|'llm_error'|'customer_request'|'sales_ready';
+export type TicketStatus = 'pending'|'notifying'|'sent'|'acknowledged'|'escalated'|'resolved'|'failed';
+export type OutboxEventType = 'chunk.rebuild'|'embed.chunk'|'handoff.notify'|'handoff.escalate'|'session.summarize';
+export interface Usage { tokensIn: number; tokensOut: number }
+export interface ProfileUpdates { budget_min?: number; budget_max?: number; bedrooms?: number;
+  purpose?: 'o'|'dau_tu'|'khac'; timeline?: string; preferred_area?: string; preferred_direction?: string }
+
+// ---- llm.ts
+export interface ToolDef { name: string; description: string; parameters: Record<string, unknown> /* JSON Schema */ }
+export interface LLMMessage { role: 'user'|'assistant'|'tool'; content: string; toolCallId?: string; toolName?: string }
+export interface LLMRequest { system: string; messages: LLMMessage[]; tools?: ToolDef[];
+  responseSchema?: Record<string, unknown>; temperature: number; maxOutputTokens: number;
+  model?: string; signal: AbortSignal }
+export interface LLMResult { text?: string; toolCalls?: { id: string; name: string; args: unknown }[];
+  usage: Usage; model: string; provider: string; latencyMs: number }
+export type LLMErrorCode = 'TIMEOUT'|'RATE_LIMIT'|'UPSTREAM'|'BLOCKED'|'BAD_RESPONSE'|'ABORTED';
+export class LLMError extends Error { constructor(public code: LLMErrorCode, public retryable: boolean, message: string) { super(message); } }
+export interface LLMProvider { readonly name: string; generate(req: LLMRequest): Promise<LLMResult> }
+export interface EmbeddingProvider { readonly name: string; readonly model: string; readonly dimensions: number;
+  embed(texts: string[], signal?: AbortSignal): Promise<number[][]> }
+
+// ---- retrieval.ts   (T05 cài đặt)
+export type SourceType = 'project'|'building'|'unit'|'amenity'|'policy'|'faq'|'document';
+export interface RetrievedChunk { id: string; sourceType: SourceType; sourceId: string; title: string|null;
+  content: string; metadata: Record<string, unknown>; similarity: number /*0..1*/; score: number /*RRF*/ }
+export interface UnitRow { id: string; projectId: string; code: string; buildingName: string|null; floor: number|null;
+  unitType: string|null; bedrooms: number|null; bathrooms: number|null; areaGrossM2: number|null; areaNetM2: number|null;
+  direction: string|null; view: string|null; price: number|null; pricePerM2: number|null; priceNote: string|null;
+  status: 'available'|'reserved'|'sold' }
+export interface UnitSearchFilter { projectIds: string[]; minPrice?: number; maxPrice?: number; bedrooms?: number;
+  minArea?: number; maxArea?: number; direction?: string; buildingId?: string; limit?: number }
+export interface ProjectInfo { id: string; code: string; name: string; developer: string|null; projectType: string|null;
+  address: string|null; district: string|null; city: string|null; handoverDate: string|null; legalStatus: string|null;
+  description: string|null; highlights: string[]; status: string }
+export interface AmenityRow { id: string; category: string|null; name: string; description: string|null;
+  isInternal: boolean; distanceKm: number|null; travelMin: number|null }
+export interface PolicyRow { id: string; policyType: string; title: string; content: string; validFrom: string|null; validTo: string|null }
+export interface RetrievalService {
+  searchText(p: { projectIds: string[]; queryText: string; embedding: number[]; limit?: number }): Promise<RetrievedChunk[]>;
+  searchUnits(f: UnitSearchFilter): Promise<UnitRow[]>;            // chỉ căn available, tối đa 10
+  getUnitByCode(projectIds: string[], code: string): Promise<UnitRow|null>;   // mọi trạng thái
+  getUnitsByIds(ids: string[]): Promise<UnitRow[]>;                // mọi trạng thái (validator dùng)
+  getProjectInfo(projectId: string): Promise<ProjectInfo|null>;
+  listAmenities(projectId: string, o?: { category?: string; internal?: boolean }): Promise<AmenityRow[]>;
+  getActivePolicies(projectId: string, type?: string, at?: Date): Promise<PolicyRow[]>; // loại chính sách hết hạn
+}
+
+// ---- orchestrator.ts   (T08 cài đặt)
+export interface OrchestratorInput { traceId: string; siteId: string; sessionId: string; customerId: string;
+  customerName: string; projectIds: string[]; userMessage: string;
+  history: { role: 'user'|'assistant'; content: string }[]; summary: string|null;
+  profile: Record<string, unknown>; deadlineAt: number /*epoch ms*/; signal: AbortSignal }
+export interface RetrievalTrace { topSimilarity: number|null; chunkIds: string[]; toolsCalled: { name: string; args: unknown }[] }
+export type OrchestratorResult =
+ | { kind: 'answer'; intent: Intent; answer: string; sourceIds: string[]; profileUpdates: ProfileUpdates;
+     suggestedNextQuestion?: string; needsHuman: boolean; usage: Usage; llm: { provider: string; model: string };
+     promptId: string|null; retrieval: RetrievalTrace; guardrailFlags: string[] }
+ | { kind: 'handoff'; reason: HandoffReason; intent?: Intent; fixedReply: string; usage?: Usage;
+     retrieval?: RetrievalTrace; guardrailFlags: string[] }
+ | { kind: 'out_of_scope'; reply: string; usage?: Usage; guardrailFlags: string[] };
+export interface Orchestrator { handle(input: OrchestratorInput): Promise<OrchestratorResult> }
+
+// ---- handoff.ts   (T10 cài đặt)
+export interface CreateTicketInput { customerId: string; sessionId: string; messageId?: string; siteId: string;
+  projectId?: string; question: string; reason: HandoffReason; priority?: 1|2|3; summary?: string;
+  snapshot: Record<string, unknown> /* KHÔNG chứa SĐT/email */ }
+export interface CreateTicketResult { ticketId: string|null; ticketNo: number|null;
+  outcome: 'created'|'duplicate'|'merged'|'rate_limited' }
+export interface HandoffService { createTicket(tx: Tx, input: CreateTicketInput): Promise<CreateTicketResult> }
+
+// ---- zalo.ts   (T10 cài đặt client thật + fake)
+export interface ZaloTokens { accessToken: string; refreshToken: string; expiresInSec: number; refreshExpiresAt?: Date }
+export interface ZaloClient {
+  sendText(accessToken: string, zaloUserId: string, text: string, signal?: AbortSignal): Promise<{ messageId: string }>;
+  refresh(appId: string, appSecret: string, refreshToken: string, signal?: AbortSignal): Promise<ZaloTokens>;
+}
+export interface Notifier { readonly channel: 'zalo_oa'|'email'|'telegram';
+  send(to: { staffId: string; address: string }, subject: string, body: string, signal?: AbortSignal): Promise<{ externalId?: string }> }
+```
+**Tiện ích dùng chung (T02 cài đặt trong `packages/core-utils`)** — các agent khác import theo chữ ký này, có thể dùng bản giả tạm cho đến khi T02 xong:
+```ts
+encryptField(plain: string): Buffer;  decryptField(buf: Buffer): string;      // AES-256-GCM, có version khóa
+hmacHash(normalized: string): Buffer;                                          // HMAC-SHA256 với pepper
+normalizePhoneVN(raw: string): string | null;  normalizeEmail(raw: string): string | null;
+maskPii(text: string): string;                                                 // che SĐT/email trong chuỗi tự do
+formatVndWords(n: number): string;      // 3200000000 -> "3,2 tỷ đồng"; 850000000 -> "850 triệu đồng"
+extractMoneyVnd(text: string): number[];// hiểu "3,2 tỷ", "3.200.000.000", "850 triệu", "3 tỷ 200 triệu"
+formatAreaM2(n: number): string;        // 68 -> "68 m2"; 68.5 -> "68,5 m2"
+extractAreasM2(text: string): number[]; // "68 m2", "68,5m²", "68 mét vuông"
+class FakeEmbeddingProvider implements EmbeddingProvider  // vector 768 chiều xác định từ văn bản; tùy chọn mô phỏng lỗi/chậm
+sha256Hex(text: string): string;
+```
+
+## 7. Hằng số và biến môi trường (tên chính thức)
+`CHAT_DEADLINE_MS=18000`, `RETRIEVAL_MIN_SIMILARITY=0.55`, `RETRIEVAL_TOP_K=8`, `MAX_MESSAGE_CHARS=1000`, `HISTORY_TURNS=8`, `JWT_TTL_SEC=900`, `HANDOFF_MERGE_WINDOW_MIN=10`, `HANDOFF_MAX_PER_CUSTOMER_PER_HOUR=3`, `ZALO_WINDOW_HOURS=48`, `ZALO_MIN_REMAINING_MIN=5`, `DATABASE_URL`, `REDIS_URL`, `JWT_SIGNING_KEY`, `JWT_KID`, `DATA_ENCRYPTION_KEYS` (JSON: `{"1":"<base64 32 byte>"}`), `DATA_ENCRYPTION_ACTIVE_VERSION`, `PHONE_HASH_PEPPER`, `GEMINI_API_KEY`, `ZALO_APP_ID`, `ZALO_APP_SECRET`, `ZALO_OA_ID`, `ZALO_WEBHOOK_SECRET`, `TURNSTILE_SECRET`, `SMTP_URL`, `LOG_LEVEL`. Đọc và kiểm tra bằng zod ở `apps/*/src/config`. Tên model AI **không đóng cứng**: đọc từ `sites.llm_config`.
+
+**Câu mẫu cố định** (hằng số trong `packages/shared-types/src/constants.ts`, do T00 tạo; T08 và T09 import, không tự định nghĩa lại):
+- `HANDOFF_REPLY`: "Thông tin này mình cần xác nhận với bộ phận chăm sóc khách hàng để đảm bảo chính xác. Mình đã chuyển câu hỏi của anh/chị, bên mình sẽ liên hệ lại qua thông tin anh/chị đã cung cấp trong thời gian sớm nhất."
+- `TIMEOUT_REPLY`: "Mình cần thêm thời gian để kiểm tra thông tin này. Mình đã chuyển câu hỏi cho tư vấn viên, bên mình sẽ liên hệ lại với anh/chị sớm nhất."
+- `TECH_ERROR_REPLY`: "Hiện hệ thống đang bận. Mình đã ghi nhận câu hỏi và chuyển cho tư vấn viên, bên mình sẽ liên hệ lại với anh/chị sớm nhất."
+- `HUMAN_REQUEST_REPLY`: "Mình đã báo tư vấn viên, bên mình sẽ liên hệ với anh/chị qua thông tin đã đăng ký trong thời gian sớm nhất."
+- `OUT_OF_SCOPE_REPLY`: "Mình chỉ hỗ trợ tư vấn về các dự án bất động sản của chúng tôi. Anh/chị đang quan tâm căn hộ nào, hoặc cần mình giúp tìm căn phù hợp ngân sách không ạ?"
+
+## 8. Quy ước DB
+- Schema gốc: `db/migrations/0001_init.sql` (= `schema.sql`). Không sửa schema. Cần đổi: đề xuất migration mới trong báo cáo, chờ teamlead duyệt.
+- Mỗi dịch vụ dùng role riêng: `app_chat` (API), `app_worker`, `app_admin` (import), `app_report`. Không dùng superuser trong mã ứng dụng.
+- Hàm/view có sẵn: `search_units(...)`, `hybrid_search(...)`, `immutable_unaccent`, `v_units_available`, `v_unanswered_questions`, `v_lead_overview`. Trigger `trg_enqueue_chunk_rebuild` tự ghi `outbox_events`.
+- `outbox_events`: lấy việc bằng `FOR UPDATE SKIP LOCKED`; backoff; quá `max_attempts` chuyển `dead`.
+
+## 9. Quy ước kiểm thử
+- Vitest. Test đơn vị không chạm mạng/DB. Test tích hợp dùng Testcontainers (image `pgvector/pgvector:pg16`, Redis 7), chạy migration thật.
+- Không gọi API thật (Gemini/Zalo/Turnstile) trong test; dùng Fake. Fake phải mô phỏng được: thành công, chậm, 429, 5xx, timeout.
+- Tên test mô tả hành vi tiếng Việt hoặc Anh nhất quán. Mỗi quy tắc nghiệp vụ trong nhiệm vụ → ít nhất 1 test.
+- Test phải ổn định (không `sleep` ngẫu nhiên; dùng Clock giả/fake timers).
+- Độ phủ mục tiêu: >= 80% dòng cho module bạn sở hữu (không chạy theo số; ưu tiên nhánh lỗi).
+
+## 10. MẪU BÁO CÁO CUỐI (bắt buộc, nộp dưới dạng `docs/reports/T<mã>.md`)
+```
+# Báo cáo T<mã> - <tên>
+1. Tóm tắt (<= 8 dòng): đã làm gì.
+2. File đã tạo/sửa (danh sách đường dẫn).
+3. Cách chạy & kiểm thử (lệnh chính xác) + kết quả (dán đầu ra tóm tắt: số test pass/fail, độ phủ).
+4. Đối chiếu tiêu chí hoàn thành: từng mục DoD -> ĐẠT / CHƯA ĐẠT + bằng chứng.
+5. Quyết định kỹ thuật & giả định (kèm lý do).
+6. Việc chưa làm / rủi ro / nợ kỹ thuật.
+7. Đề xuất thay đổi hợp đồng (nếu có) - KHÔNG tự sửa.
+8. Câu hỏi cho teamlead.
+```
+
+## 11. Khi nào PHẢI dừng và hỏi (không đoán)
+- Tài liệu/hợp đồng mâu thuẫn nhau hoặc thiếu thông tin ảnh hưởng thiết kế.
+- Cần sửa thư mục ngoài quyền sở hữu hoặc đổi hợp đồng/schema.
+- Không chắc API bên thứ ba (Gemini, Zalo, Turnstile): tra tài liệu chính thức; nếu vẫn không chắc, ghi vào `docs/assumptions-T<mã>.md` và hỏi. **Không bịa tên endpoint, tên sự kiện, tên model.**
+- Yêu cầu nghe có vẻ vi phạm 3 quy tắc bất biến hoặc quy tắc bảo mật.
+Khi hỏi: nêu bối cảnh, 2-3 phương án, phương án bạn nghiêng về, và tác động nếu chọn sai. Trong lúc chờ, làm tiếp phần không bị chặn.
+
+## 12. Cách làm việc (mọi nhiệm vụ)
+1. Đọc kỹ nhiệm vụ + ngữ cảnh chung. Viết kế hoạch <= 10 dòng (file sẽ tạo, thứ tự, giả định) rồi mới code.
+2. Làm theo bước nhỏ; mỗi bước chạy được và có test. Chạy `pnpm lint && pnpm test` trước mỗi commit.
+3. Không làm thêm ngoài phạm vi, không "tiện tay" tối ưu thứ không được giao.
+4. Xong thì tự rà soát bằng DoD, rồi nộp báo cáo theo mẫu.
