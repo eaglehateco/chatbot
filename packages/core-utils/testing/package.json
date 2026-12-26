@@ -1,0 +1,4 @@
+{
+  "main": "../dist/testing/fake-embedding.js",
+  "types": "../dist/testing/fake-embedding.d.ts"
+}

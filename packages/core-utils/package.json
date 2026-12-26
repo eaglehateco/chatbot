@@ -4,8 +4,19 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/fake-embedding.d.ts",
+      "default": "./dist/testing/fake-embedding.js"
+    }
+  },
   "files": [
-    "dist"
+    "dist",
+    "testing"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -13,5 +24,8 @@
   },
   "dependencies": {
     "@app/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "^3.23.2"
   }
 }
