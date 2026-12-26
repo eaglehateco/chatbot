@@ -15,20 +15,20 @@ function formatIntegerWithDots(n: number): string {
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/**
- * Parses a decimal string (using `,` or `.`, up to 2 decimal places) multiplied by `scale`
- * using exact integer math to prevent IEEE-754 rounding drift.
- */
-function parseScaledDecimal(raw: string, scale: number): number {
-  const normalized = raw.replace(',', '.');
-  const [intStr = '0', fracStr = ''] = normalized.split('.');
-  const intVal = Number.parseInt(intStr, 10);
-  if (fracStr.length === 0) {
-    return intVal * scale;
-  }
-  const padded = fracStr.padEnd(2, '0').slice(0, 2);
-  const fracVal = Number.parseInt(padded, 10);
-  return intVal * scale + fracVal * (scale / 100);
+/** Number before `tỷ`/`triệu`/`m2`: dot-grouped thousands (`1.200`, `1.200,5`) or a decimal (`3,2`, `3.2`, `3,205`). */
+const GROUPED_OR_DECIMAL = String.raw`\d{1,3}(?:\.\d{3})+(?:,\d{1,9})?|\d+(?:[.,]\d{1,9})?`;
+
+/** Splits a `GROUPED_OR_DECIMAL` match. A dot followed by exactly 3 digits is a thousands separator. */
+function splitNumber(raw: string): { int: string; frac: string } {
+  const plain = /^\d{1,3}(?:\.\d{3})+(?:,|$)/.test(raw) ? raw.replace(/\./g, '') : raw;
+  const [int = '0', frac = ''] = plain.replace(',', '.').split('.');
+  return { int, frac };
+}
+
+/** Multiplies by 10^`zeros` using integer math only, to prevent IEEE-754 rounding drift. */
+function parseScaledDecimal(raw: string, zeros: number): number {
+  const { int, frac } = splitNumber(raw);
+  return Number.parseInt(int + frac.slice(0, zeros).padEnd(zeros, '0'), 10);
 }
 
 /**
@@ -81,13 +81,27 @@ export function formatVndWords(n: number): string {
   return `${formatIntegerWithDots(n)} đồng`;
 }
 
+const MONEY_TAIL = String.raw`(?:\s*(?:đồng|dong|vnđ|vnd|đ|₫))?(?:\s*\/\s*(?:căn|can|m2|m²|tháng|thang|năm|nam))?(?![\dA-Za-zÀ-ỹ])`;
+const SCALED_BILLION_REGEX = new RegExp(
+  String.raw`(?<![\d.,A-Za-z])(${GROUPED_OR_DECIMAL})\s*(?:tỷ|tỉ|ty)${MONEY_TAIL}`,
+  'giu',
+);
+const SCALED_MILLION_REGEX = new RegExp(
+  String.raw`(?<![\d.,A-Za-z])(${GROUPED_OR_DECIMAL})\s*(?:triệu|trieu|tr)${MONEY_TAIL}`,
+  'giu',
+);
+const AREA_REGEX = new RegExp(
+  String.raw`(?<![\d.,A-Za-z/])(${GROUPED_OR_DECIMAL})\s*(?:m2|m²|mét\s+vuông|met\s+vuong)(?![\dA-Za-zÀ-ỹ])`,
+  'giu',
+);
+
 function blankSpan(source: string, start: number, length: number): string {
   return source.slice(0, start) + ' '.repeat(length) + source.slice(start + length);
 }
 
 /**
  * Extracts all VND money amounts from Vietnamese text (ordered by position).
- * Understands: `3,2 tỷ`, `3.2 tỷ`, `3 tỷ 200 triệu`, `3 tỷ 2`, `3.200.000.000`, `3200000000`,
+ * Understands: `3,2 tỷ`, `3.2 tỷ`, `3 tỷ 200 triệu`, `3 tỷ 2`, `3.200.000.000`, `3,200,000,000`, `3200000000`,
  * `3.200.000.000đ`, `3,2 tỷ đồng`, `850 triệu`, `850tr`, `1,5 tỷ/căn`, `60 triệu/m2`, `500.000 đồng`, `0 đồng`.
  * Ignores areas (`68 m2`), floors, bedrooms, years, percentages, unit codes, and phone numbers.
  */
@@ -119,9 +133,9 @@ export function extractMoneyVnd(text: string): number[] {
     (m) => Number.parseInt(m[1] ?? '0', 10) * BILLION + Number.parseInt(m[2] ?? '0', 10) * MILLION,
   );
 
-  // 2. Shorthand "3 tỷ 2" (= 3,2 tỷ) / "3 tỷ 25" (= 3,25 tỷ), avoiding "3 tỷ 2 phòng ngủ"
+  // 2. Shorthand "3 tỷ 2" (= 3,2 tỷ) / "3 tỷ 25" (= 3,25 tỷ), avoiding "3 tỷ 2 phòng ngủ" and dates "3 tỷ 12/2026"
   collect(
-    /(?<![\d.,A-Za-z])(\d+)\s*(?:tỷ|tỉ|ty)\s+(\d{1,2})(?!\s*(?:phòng|phong|pn|wc|tầng|tang|m2|m²|mét|met|%|năm|nam|tháng|thang|căn|can|tòa|toa|triệu|trieu|tr|tỷ|tỉ|ty|nghìn|nghin|ngàn|ngan|\d))(?![\d.,A-Za-zÀ-ỹ])/giu,
+    /(?<![\d.,A-Za-z])(\d+)\s*(?:tỷ|tỉ|ty)\s+(\d{1,2})(?!\s*(?:phòng|phong|pn|wc|tầng|tang|m2|m²|mét|met|%|năm|nam|tháng|thang|căn|can|tòa|toa|triệu|trieu|tr|tỷ|tỉ|ty|nghìn|nghin|ngàn|ngan|\d|[/-]\s*\d))(?![\d.,A-Za-zÀ-ỹ])/giu,
     (m) => {
       const billions = Number.parseInt(m[1] ?? '0', 10);
       const fracStr = m[2] ?? '0';
@@ -131,26 +145,26 @@ export function extractMoneyVnd(text: string): number[] {
   );
 
   // 3. Scaled tỷ: "3,2 tỷ", "3.2 tỷ", "3,2 tỷ đồng", "1,5 tỷ/căn"
-  collect(
-    /(?<![\d.,A-Za-z])(\d+(?:[.,]\d{1,2})?)\s*(?:tỷ|tỉ|ty)(?:\s*(?:đồng|dong|vnđ|vnd|đ|₫))?(?:\s*\/\s*(?:căn|can|m2|m²|tháng|thang|năm|nam))?(?![\dA-Za-zÀ-ỹ])/giu,
-    (m) => parseScaledDecimal(m[1] ?? '0', BILLION),
-  );
+  collect(SCALED_BILLION_REGEX, (m) => parseScaledDecimal(m[1] ?? '0', 9));
 
   // 4. Scaled triệu: "850 triệu", "850tr", "60 triệu/m2", "1,5 triệu đồng"
-  collect(
-    /(?<![\d.,A-Za-z])(\d+(?:[.,]\d{1,2})?)\s*(?:triệu|trieu|tr)(?:\s*(?:đồng|dong|vnđ|vnd|đ|₫))?(?:\s*\/\s*(?:căn|can|m2|m²|tháng|thang|năm|nam))?(?![\dA-Za-zÀ-ỹ])/giu,
-    (m) => parseScaledDecimal(m[1] ?? '0', MILLION),
-  );
+  collect(SCALED_MILLION_REGEX, (m) => parseScaledDecimal(m[1] ?? '0', 6));
 
   // 5. Explicit currency suffix: "3.200.000.000đ", "500.000 đồng", "16.000 đ/m2", "0 đồng"
   collect(
-    /(?<![\d.,A-Za-z+-])(\d{1,3}(?:\.\d{3})+|\d+)\s*(?:đồng|dong|vnđ|vnd|đ|₫)(?:\s*\/\s*(?:căn|can|m2|m²|tháng|thang|năm|nam))?(?![\dA-Za-zÀ-ỹ])/giu,
-    (m) => Number.parseInt((m[1] ?? '0').replace(/\./g, ''), 10),
+    /(?<![\d.,A-Za-z+-])(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+)\s*(?:đồng|dong|vnđ|vnd|đ|₫)(?:\s*\/\s*(?:căn|can|m2|m²|tháng|thang|năm|nam))?(?![\dA-Za-zÀ-ỹ])/giu,
+    (m) => Number.parseInt((m[1] ?? '0').replace(/[.,]/g, ''), 10),
   );
 
   // 6. Bare dot-grouped integer with >= 2 thousand-groups (>= 1,000,000): "3.200.000.000", "850.000.000"
   collect(/(?<![\d.,A-Za-z+-])([1-9]\d{0,2}(?:\.\d{3}){2,})(?![\d.,A-Za-z])/gu, (m) =>
     Number.parseInt((m[1] ?? '0').replace(/\./g, ''), 10),
+  );
+
+  // 6b. Bare comma-grouped integer "3,200,000,000". Must end in ",000" so lists of unit numbers
+  // such as "101,102,103" are not read as money.
+  collect(/(?<![\d.,A-Za-z+-])([1-9]\d{0,2}(?:,\d{3})+,000)(?![\d.,A-Za-z])/gu, (m) =>
+    Number.parseInt((m[1] ?? '0').replace(/,/g, ''), 10),
   );
 
   // 7. Bare plain large integer (8..12 digits, no leading 0, not a VN phone number): "3200000000"
@@ -183,21 +197,19 @@ export function formatAreaM2(n: number): string {
 }
 
 /**
- * Extracts area values in square meters (`68 m2`, `68m2`, `68,5 m²`, `68 mét vuông`, `68.5m2`).
+ * Extracts area values in square meters (`68 m2`, `68m2`, `68,5 m²`, `68 mét vuông`, `68.5m2`, `1.200 m2`).
  * Does NOT match unit prices per m2 such as `60 triệu/m2` or `50.000.000đ/m2`.
  */
 export function extractAreasM2(text: string): number[] {
   if (typeof text !== 'string' || text.length === 0) return [];
 
   const normalized = normalizeText(text);
-  const regex =
-    /(?<![\d.,A-Za-z/])(\d+(?:[.,]\d{1,2})?)\s*(?:m2|m²|mét\s+vuông|met\s+vuong)(?![\dA-Za-zÀ-ỹ])/giu;
-
   const areas: number[] = [];
   let m: RegExpExecArray | null;
-  while ((m = regex.exec(normalized)) !== null) {
-    const rawNum = (m[1] ?? '').replace(',', '.');
-    const val = Number.parseFloat(rawNum);
+  AREA_REGEX.lastIndex = 0;
+  while ((m = AREA_REGEX.exec(normalized)) !== null) {
+    const { int, frac } = splitNumber(m[1] ?? '0');
+    const val = Number.parseFloat(`${int}.${frac || '0'}`);
     if (Number.isFinite(val) && val > 0) {
       areas.push(val);
     }

@@ -52,6 +52,13 @@ describe('extractMoneyVnd', () => {
     ['Đơn giá khoảng 60 triệu/m2', [60_000_000]],
     ['Đặt cọc 50.000.000 đồng, còn lại 3,2 tỷ đồng', [50_000_000, 3_200_000_000]],
     ['Phí quản lý 16.000 đ/m2', [16_000]],
+    ['Giá 3,200,000,000 VND', [3_200_000_000]],
+    ['Tổng 3,350,000,000 nhé', [3_350_000_000]],
+    ['Giá 3,205 tỷ', [3_205_000_000]],
+    ['Giá 3,2055 tỷ', [3_205_500_000]],
+    ['Giá 1.500 triệu', [1_500_000_000]],
+    ['Tổng đầu tư 1.200 tỷ', [1_200_000_000_000]],
+    ['Giá 3 tỷ 12/2026 bàn giao', [3_000_000_000]],
     ['Tôi muốn tìm căn 3 tỷ 2 phòng ngủ hướng Đông Nam', [3_000_000_000]],
   ])('trích đúng tiền: "%s" -> %j', (text, expected) => {
     expect(extractMoneyVnd(text)).toEqual(expected);
@@ -60,6 +67,7 @@ describe('extractMoneyVnd', () => {
   it.each([
     ['Căn A1-1205 tầng 12, 2 phòng ngủ, diện tích 68 m2, bàn giao năm 2027'],
     ['Chiết khấu 4%, hỗ trợ vay 70% trong 25 năm'],
+    ['Các căn 101,102,103 tầng 1'],
     ['Liên hệ SĐT 0912345678 hoặc 84912345678'],
     ['Diện tích tim tường 74,5 m² và thông thủy 68,5 mét vuông'],
   ])('KHÔNG nhầm số không phải tiền: "%s"', (text) => {
@@ -112,6 +120,8 @@ describe('formatAreaM2, extractAreasM2 & matchesAny', () => {
     ['Căn hộ 68m2 và ban công 4,5m²', [68, 4.5]],
     ['Diện tích 68,5 m² (tim tường 74.25m2)', [68.5, 74.25]],
     ['Phòng rộng 68 mét vuông', [68]],
+    ['Khu đất 35.000 m2, sảnh 1.200,5 m²', [35_000, 1_200.5]],
+    ['Rộng 68,125 m2', [68.125]],
     ['Rộng 68,5\u00A0mét\u00A0vuông', [68.5]],
   ])('extractAreasM2 dương tính: "%s" -> %j', (text, expected) => {
     expect(extractAreasM2(text)).toEqual(expected);

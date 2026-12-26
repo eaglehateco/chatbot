@@ -7,20 +7,22 @@ export const MASK_ID_NUMBER = '[số giấy tờ đã ẩn]';
 const EMAIL_IN_TEXT_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 
 /**
- * Matches potential Vietnam mobile numbers in free text, including spaces, dots, dashes, and (+84).
+ * Matches potential Vietnam mobile numbers in free text, including spaces, dots, dashes, (+84), (091)
+ * and numbers glued to words (`zalo0912345678`). Only a neighbouring digit rules a candidate out.
  * Each candidate is verified with `normalizePhoneVN` before replacing to avoid false positives on prices/codes.
  */
 const PHONE_CANDIDATE_REGEX =
-  /(?<![\dA-Za-z])(?:\(\+84\)|\+84|84|0)(?:[\s.-]*\d){9}(?![\dA-Za-z])/g;
+  /(?<!\d)(?:(?:\(\+?84\)|\+?84)(?:\s*\(0\))?(?:[\s.-]*\d){9}|\(0\d{1,3}\)(?:[\s.-]*\d){6,8}|0(?:[\s.-]*\d){9})(?!\d)/g;
 
 /**
  * Matches 9-digit CMND or 12-digit CCCD consecutive numbers not adjacent to decimals/thousand separators
  * and not followed by VND currency units.
  */
 const ID_NUMBER_REGEX =
-  /(?<![\d.,A-Za-z+-])(\d{12}|\d{9})(?![\d.,A-Za-z])(?!\s*(?:đ|₫|đồng|vnd|vnđ|tỷ|ty|tỉ|triệu|trieu|tr)\b)/giu;
+  /(?<![\d.,A-Za-z+-])(\d{12}|\d{9})(?![\d.,A-Za-z])(?!\s*(?:đ|₫|đồng|vnd|vnđ|tỷ|ty|tỉ|triệu|trieu|tr)(?![A-Za-zÀ-ỹ\d]))/giu;
 
-const CURRENCY_FOLLOWING_REGEX = /^\s*(?:đ|₫|đồng|vnd|vnđ|tỷ|ty|tỉ|triệu|trieu|tr)\b/iu;
+const CURRENCY_FOLLOWING_REGEX =
+  /^\s*(?:đ|₫|đồng|vnd|vnđ|tỷ|ty|tỉ|triệu|trieu|tr)(?![A-Za-zÀ-ỹ\d])/iu;
 
 /**
  * Masks Vietnam phone numbers, emails, and 9/12-digit ID numbers (CMND/CCCD) in free text
@@ -41,7 +43,8 @@ export function maskPii(text: string): string {
     if (CURRENCY_FOLLOWING_REGEX.test(trailing)) {
       return match;
     }
-    return normalizePhoneVN(match) !== null ? MASK_PHONE : match;
+    const digits = match.replace(/\D/g, '').replace(/^840(?=\d{9}$)/, '84');
+    return normalizePhoneVN(digits) !== null ? MASK_PHONE : match;
   });
 
   // 3. Mask 9-digit CMND or 12-digit CCCD

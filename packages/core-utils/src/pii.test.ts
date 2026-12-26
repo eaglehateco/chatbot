@@ -19,6 +19,12 @@ describe('maskPii: dương tính & âm tính', () => {
     ['SĐT (+84)912345678', `SĐT ${MASK_PHONE}`],
     ['Liên hệ 84398765432 ngoài giờ', `Liên hệ ${MASK_PHONE} ngoài giờ`],
     ['Gửi bảng giá qua nam.nguyen@gmail.com giúp mình', `Gửi bảng giá qua ${MASK_EMAIL} giúp mình`],
+    ['zalo0912345678', `zalo${MASK_PHONE}`],
+    ['sđt0912345678, gọi sau 5h', `sđt${MASK_PHONE}, gọi sau 5h`],
+    ['0912345678zalo nhé', `${MASK_PHONE}zalo nhé`],
+    ['Gọi (091) 234 5678', `Gọi ${MASK_PHONE}`],
+    ['Gọi (0912) 345-678', `Gọi ${MASK_PHONE}`],
+    ['Gọi +84 (0) 912 345 678', `Gọi ${MASK_PHONE}`],
     ['CCCD của mình là 079095001234', `CCCD của mình là ${MASK_ID_NUMBER}`],
     ['CMND cũ 025123456', `CMND cũ ${MASK_ID_NUMBER}`],
     [
@@ -35,6 +41,9 @@ describe('maskPii: dương tính & âm tính', () => {
     ['Đơn giá 48.837.209 đồng/m2, tổng giá 3200000000 VND'],
     ['Phí giữ chỗ 50.000.000 đồng, chiết khấu 4%, vay 70% trong 25 năm'],
     ['Số tiền 850000000 đồng cho căn studio'],
+    ['Giá 850000000 đ hoặc 950000000đ'],
+    ['Giá 850000000₫, đặt cọc 100000000 vnđ'],
+    ['Hotline cố định (024) 3825 1234'],
     ['Mã căn B1-2701 tầng 27 hướng Đông Nam diện tích 113 m²'],
   ])('KHÔNG che nhầm dữ liệu bất động sản: "%s"', (safeText) => {
     expect(maskPii(safeText)).toBe(safeText);
