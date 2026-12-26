@@ -18,6 +18,7 @@ export default defineConfig({
     include: [
       'packages/**/*.test.ts',
       'apps/**/*.test.ts',
+      'db/**/*.test.ts',
       'ops/**/*.test.ts',
       'tests/**/*.test.ts',
     ],

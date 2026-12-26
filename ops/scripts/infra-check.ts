@@ -8,7 +8,8 @@ const REQUIRED_PG_EXTENSIONS = ['vector', 'unaccent', 'pg_trgm', 'pgcrypto'] as 
 const MIN_PG_MAJOR = 16;
 const MIN_PGVECTOR_MAJOR = 0;
 const MIN_PGVECTOR_MINOR = 7;
-const MIN_REDIS_MAJOR = 7;
+const MIN_REDIS_MAJOR_PROD = 7;
+const MIN_REDIS_MAJOR_DEV = 5;
 const CONNECT_TIMEOUT_MS = 3_000;
 
 export interface CheckItem {
@@ -190,7 +191,11 @@ async function checkPostgres(url: string): Promise<CheckItem[]> {
   return items;
 }
 
-async function checkSingleRedis(label: string, url: string): Promise<CheckItem[]> {
+async function checkSingleRedis(
+  label: string,
+  url: string,
+  nodeEnv: string | undefined,
+): Promise<CheckItem[]> {
   const items: CheckItem[] = [];
   const safeTarget = sanitizeUrl(url);
   const redis = new Redis(url, {
@@ -212,16 +217,22 @@ async function checkSingleRedis(label: string, url: string): Promise<CheckItem[]
     const info = await redis.info('server');
     const version = parseRedisInfoVersion(info);
     const major = version ? Number.parseInt(version.split('.')[0] ?? '0', 10) : 0;
-    const verOk = major >= MIN_REDIS_MAJOR;
+    const isProdLike = nodeEnv === 'production' || nodeEnv === 'staging';
+    const minMajor = isProdLike ? MIN_REDIS_MAJOR_PROD : MIN_REDIS_MAJOR_DEV;
+    const verOk = major >= minMajor;
+    const devBelowRecommended =
+      !isProdLike && major >= MIN_REDIS_MAJOR_DEV && major < MIN_REDIS_MAJOR_PROD;
 
     items.push({
       name: `Redis ${label}`,
       ok: verOk,
-      detail: `Connected to ${safeTarget} (version=${version ?? 'unknown'})`,
+      detail: devBelowRecommended
+        ? `Connected to ${safeTarget} (version=${version ?? 'unknown'} — Cảnh báo dev: khuyến nghị nâng cấp Redis >= ${MIN_REDIS_MAJOR_PROD} cho staging/production)`
+        : `Connected to ${safeTarget} (version=${version ?? 'unknown'})`,
       ...(verOk
         ? {}
         : {
-            fix: 'Nâng cấp Redis cục bộ lên phiên bản 7 trở lên.',
+            fix: `Nâng cấp Redis cục bộ lên phiên bản ${minMajor} trở lên.`,
           }),
     });
   } catch (err) {
@@ -303,9 +314,9 @@ export async function runInfraCheck(
     items.push(...pgResults);
 
     const redisResults = await Promise.all([
-      checkSingleRedis('REDIS_URL', redisUrl),
-      checkSingleRedis('TEST_REDIS_URL', testRedisUrl),
-      checkSingleRedis('E2E_REDIS_URL', e2eRedisUrl),
+      checkSingleRedis('REDIS_URL', redisUrl, env['NODE_ENV']),
+      checkSingleRedis('TEST_REDIS_URL', testRedisUrl, env['NODE_ENV']),
+      checkSingleRedis('E2E_REDIS_URL', e2eRedisUrl, env['NODE_ENV']),
     ]);
     for (const group of redisResults) {
       items.push(...group);

@@ -1,0 +1,36 @@
+# ==============================================================================
+# postgresql.conf.sample - Cấu hình gợi ý cho MVP (mục 8.3 - 02_design_db.md)
+# CHỈ LÀ TỆP THAM KHẢO để DBA/chủ dự án tự điều chỉnh theo RAM thực tế của máy.
+# Các script của repo KHÔNG tự sửa cấu hình PostgreSQL của máy chủ.
+# Ví dụ bên dưới giả định máy chủ riêng 8 GB RAM, SSD.
+# ==============================================================================
+
+# --- Mạng & Bảo mật ---
+listen_addresses = '127.0.0.1'      # Chỉ nghe nội bộ, không mở ra Internet
+port = 5432
+password_encryption = scram-sha-256
+
+# --- Bộ nhớ (điều chỉnh theo RAM thực tế) ---
+shared_buffers = 2GB                # ~25% RAM (mặc định tốt cho máy riêng)
+effective_cache_size = 5GB          # ~60-70% RAM (giúp planner chọn index)
+work_mem = 24MB                     # 16-32 MB cho sắp xếp/hash trong hybrid_search
+maintenance_work_mem = 1GB          # 1-2 GB giúp dựng chỉ mục HNSW nhanh hơn
+
+# --- SSD & Planner ---
+random_page_cost = 1.1              # Phù hợp ổ SSD
+effective_io_concurrency = 200
+
+# --- pgvector (HNSW) ---
+# Có thể cấu hình mức session hoặc hệ thống nếu pgvector hỗ trợ:
+# hnsw.ef_search = 40               # Cân bằng tốc độ và độ phủ (tăng lên 100 nếu thiếu kết quả)
+# hnsw.iterative_scan = relaxed_order  # pgvector >= 0.8: tránh thiếu kết quả khi lọc project_id
+
+# --- Autovacuum (bảng outbox_events cập nhật liên tục) ---
+autovacuum = on
+autovacuum_vacuum_scale_factor = 0.05
+autovacuum_analyze_scale_factor = 0.02
+autovacuum_naptime = 30s
+
+# --- Quan sát truy vấn chậm ---
+shared_preload_libraries = 'pg_stat_statements'
+log_min_duration_statement = 200    # Ghi log truy vấn chậm hơn 200ms

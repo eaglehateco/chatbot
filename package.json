@@ -18,7 +18,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "infra:check": "tsx ops/scripts/infra-check.ts",
+    "infra:bootstrap": "tsx db/scripts/bootstrap.ts",
+    "infra:clean-test": "tsx db/scripts/clean-test.ts",
     "db:migrate": "pnpm --filter @app/db migrate",
+    "db:migrate:down": "pnpm --filter @app/db migrate:down",
     "seed": "pnpm --filter @app/db seed",
     "prepare": "husky"
   },

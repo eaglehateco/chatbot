@@ -3,9 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node -e \"process.exit(0)\"",
-    "typecheck": "node -e \"process.exit(0)\"",
-    "migrate": "node -e \"process.stderr.write('Migrations are implemented in T01.\\n'); process.exit(1)\"",
-    "seed": "node -e \"process.stderr.write('Seed data is implemented in T01.\\n'); process.exit(1)\""
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "migrate": "tsx scripts/migrate.ts up",
+    "migrate:down": "tsx scripts/migrate.ts down",
+    "seed": "tsx seed/index.ts",
+    "explain": "tsx tests/explain.ts"
+  },
+  "dependencies": {
+    "@app/shared-types": "workspace:*",
+    "dotenv": "^16.4.7",
+    "ioredis": "^5.4.2",
+    "node-pg-migrate": "^7.9.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@app/test-infra": "workspace:*",
+    "@types/pg": "^8.11.10"
   }
 }
