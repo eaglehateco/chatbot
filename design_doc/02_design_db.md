@@ -1,678 +1,678 @@
-**T�I LI?U D? �N**
+**TÀI LIỆU DỰ ÁN**
 
-**Thi?t k? c? s? d? li?u**
+**Thiết kế cơ sở dữ liệu**
 
-Chatbox AI t? v?n b?t ??ng s?n - PostgreSQL t? host
+Chatbox AI tư vấn bất động sản - PostgreSQL tự host
 
-| **Th�ng tin** | **N?i dung** |
+| **Thông tin** | **Nội dung** |
 | --- | --- |
-| **T�i li?u** | Thi?t k? c? s? d? li?u (Database Design Document) |
-| **Phi�n b?n** | 1.0 |
-| **Ng�y l?p** | 21/12/2026 |
-| **H? qu?n tr?** | PostgreSQL 16 tr? l�n, pgvector, unaccent, pg\_trgm, pgcrypto |
-| **T�i li?u ?i k�m** | schema.sql (script t?o CSDL, ?� ch?y th?), Thi?t k? h? th?ng, K? ho?ch tri?n khai |
-| **??i t??ng ??c** | L?p tr�nh vi�n backend, DBA, ng??i qu?n l� d? li?u d? �n, ??i b?o m?t |
+| **Tài liệu** | Thiết kế cơ sở dữ liệu (Database Design Document) |
+| **Phiên bản** | 1.0 |
+| **Ngày lập** | 21/12/2026 |
+| **Hệ quản trị** | PostgreSQL 16 trở lên, pgvector, unaccent, pg\_trgm, pgcrypto |
+| **Tài liệu đi kèm** | schema.sql (script tạo CSDL, đã chạy thử), Thiết kế hệ thống, Kế hoạch triển khai |
+| **Đối tượng đọc** | Lập trình viên backend, DBA, người quản lý dữ liệu dự án, đội bảo mật |
 
-**M?c l?c**
+**Mục lục**
 
-1. Gi?i thi?u
+1. Giới thiệu
 
-2. T?ng quan thi?t k?
+2. Tổng quan thiết kế
 
-3. Nguy�n t?c thi?t k? ?? AI l?y d? li?u ch�nh x�c
+3. Nguyên tắc thiết kế để AI lấy dữ liệu chính xác
 
-4. T? ?i?n d? li?u (21 b?ng)
+4. Từ điển dữ liệu (21 bảng)
 
-5. Kho tri th?c AI (knowledge\_chunks)
+5. Kho tri thức AI (knowledge\_chunks)
 
-6. H�m, trigger v� view
+6. Hàm, trigger và view
 
-7. B?o m?t d? li?u
+7. Bảo mật dữ liệu
 
-8. Hi?u n?ng v� v?n h�nh
+8. Hiệu năng và vận hành
 
-9. Quy tr�nh n?p v� c?p nh?t d? li?u
+9. Quy trình nạp và cập nhật dữ liệu
 
-10. Truy v?n m?u
+10. Truy vấn mẫu
 
-Ph? l?c A. M?u file Excel nh?p d? li?u d? �n
+Phụ lục A. Mẫu file Excel nhập dữ liệu dự án
 
-# 1. Gi?i thi?u
+# 1. Giới thiệu
 
-## 1.1 M?c ?�ch
+## 1.1 Mục đích
 
-T�i li?u m� t? c? s? d? li?u PostgreSQL ph?c v? chatbox AI t? v?n b?t ??ng s?n. C? s? d? li?u n�y l�m ba vi?c c�ng l�c: l?u d? li?u d? �n, l?u kh�ch h�ng c�ng l?ch s? tr� chuy?n, v� l� **ngu?n d? li?u duy nh?t** m� AI ???c ph�p d�ng ?? tr? l?i.
+Tài liệu mô tả cơ sở dữ liệu PostgreSQL phục vụ chatbox AI tư vấn bất động sản. Cơ sở dữ liệu này làm ba việc cùng lúc: lưu dữ liệu dự án, lưu khách hàng cùng lịch sử trò chuyện, và là **nguồn dữ liệu duy nhất** mà AI được phép dùng để trả lời.
 
-## 1.2 Ph?m vi
+## 1.2 Phạm vi
 
-* Th�ng tin d? �n, t�a, c?n h?, ti?n �ch, ch�nh s�ch b�n h�ng, c�u h?i th??ng g?p, t�i li?u d? �n.
-* Kho tri th?c d?ng vector v� full-text ?? AI tra c?u (RAG).
-* Kh�ch h�ng, phi�n chat, t?ng tin nh?n.
-* Ticket chuy?n CSKH, nh�n vi�n tr?c, l?ch tr?c, th�ng b�o Messenger, token c?a Facebook Page.
-* H�ng ??i s? ki?n (outbox) v� nh?t k� ki?m to�n.
+* Thông tin dự án, tòa, căn hộ, tiện ích, chính sách bán hàng, câu hỏi thường gặp, tài liệu dự án.
+* Kho tri thức dạng vector và full-text để AI tra cứu (RAG).
+* Khách hàng, phiên chat, từng tin nhắn.
+* Ticket chuyển CSKH, nhân viên trực, lịch trực, thông báo Messenger, token của Facebook Page.
+* Hàng đợi sự kiện (outbox) và nhật ký kiểm toán.
 
-## 1.3 C�ng ngh?
+## 1.3 Công nghệ
 
-| **Th�nh ph?n** | **Vai tr�** | **Ghi ch�** |
+| **Thành phần** | **Vai trò** | **Ghi chú** |
 | --- | --- | --- |
-| PostgreSQL 16+ | L?u tr? quan h?, JSONB, full-text | T? host, m?t c? s? d? li?u cho m?i th? ?? ??n gi?n v?n h�nh |
-| pgvector | L?u v� t�m ki?m vector ng? ngh?a | Ch? m?c HNSW, kho?ng c�ch cosine. Khuy?n ngh? b?n 0.8 tr? l�n |
-| unaccent | B? d?u ti?ng Vi?t | Kh�ch g� "dong nam" v?n kh?p "?�ng Nam" |
-| pg\_trgm | T�m g?n ?�ng | D�ng cho m� c?n, t�n t�a g� sai ch�nh t? |
-| pgcrypto | Sinh UUID | H�m gen\_random\_uuid() |
+| PostgreSQL 16+ | Lưu trữ quan hệ, JSONB, full-text | Tự host, một cơ sở dữ liệu cho mọi thứ để đơn giản vận hành |
+| pgvector | Lưu và tìm kiếm vector ngữ nghĩa | Chỉ mục HNSW, khoảng cách cosine. Khuyến nghị bản 0.8 trở lên |
+| unaccent | Bỏ dấu tiếng Việt | Khách gõ "dong nam" vẫn khớp "Đông Nam" |
+| pg\_trgm | Tìm gần đúng | Dùng cho mã căn, tên tòa gõ sai chính tả |
+| pgcrypto | Sinh UUID | Hàm gen\_random\_uuid() |
 
 |  |
 | --- |
-| **V� sao kh�ng d�ng Prisma/TypeORM cho to�n b??** C�c ORM n�y h? tr? k�m c?t vector, c?t tsvector sinh t? ??ng v� h�m SQL t�y bi?n. ?? xu?t d�ng migration b?ng SQL thu?n (node-pg-migrate ho?c Flyway) v� truy v?n b?ng th? vi?n nh? nh? Kysely ho?c node-postgres. |
+| **Vì sao không dùng Prisma/TypeORM cho toàn bộ?** Các ORM này hỗ trợ kém cột vector, cột tsvector sinh tự động và hàm SQL tùy biến. Đề xuất dùng migration bằng SQL thuần (node-pg-migrate hoặc Flyway) và truy vấn bằng thư viện nhẹ như Kysely hoặc node-postgres. |
 
-## 1.4 Quy ??c ??t t�n
+## 1.4 Quy ước đặt tên
 
-* T�n b?ng, c?t: ch? th??ng, snake\_case, s? nhi?u cho b?ng (units, customers).
-* Kh�a ch�nh: id ki?u UUID (gen\_random\_uuid()). Ri�ng b?ng log l?n (outbox\_events, audit\_logs) d�ng bigserial.
-* Kh�a ngo?i: <t�n\_b?ng\_s?\_�t>\_id. Th?i gian lu�n d�ng timestamptz (l?u UTC, hi?n th? gi? Vi?t Nam ? t?ng ?ng d?ng).
-* Ti?n t?: VND, ki?u numeric(16,0), kh�ng d�ng s? th?c d?u ph?y ??ng.
-* C?t m� h�a c� h?u t? \_enc, c?t b?m c� h?u t? \_hash.
+* Tên bảng, cột: chữ thường, snake\_case, số nhiều cho bảng (units, customers).
+* Khóa chính: id kiểu UUID (gen\_random\_uuid()). Riêng bảng log lớn (outbox\_events, audit\_logs) dùng bigserial.
+* Khóa ngoại: <tên\_bảng\_số\_ít>\_id. Thời gian luôn dùng timestamptz (lưu UTC, hiển thị giờ Việt Nam ở tầng ứng dụng).
+* Tiền tệ: VND, kiểu numeric(16,0), không dùng số thực dấu phẩy động.
+* Cột mã hóa có hậu tố \_enc, cột băm có hậu tố \_hash.
 
-# 2. T?ng quan thi?t k?
+# 2. Tổng quan thiết kế
 
-## 2.1 C�c nh�m b?ng
+## 2.1 Các nhóm bảng
 
-| **Nh�m** | **B?ng** | **Vai tr�** |
+| **Nhóm** | **Bảng** | **Vai trò** |
 | --- | --- | --- |
-| Nh�m A. C?u h�nh h? th?ng | ai\_prompts, sites | C?u h�nh website nh�ng, b? prompt AI |
-| Nh�m B. D? li?u d? �n b?t ??ng s?n | projects, buildings, units, amenities, sales\_policies, faqs, project\_documents | D? li?u g?c do ??i kinh doanh qu?n l�, l� "s? th?t" c?a h? th?ng |
-| Nh�m C. Kho tri th?c cho AI | knowledge\_chunks | B?n sao ?� x? l� c?a nh�m B ?? AI tra c?u nhanh b?ng vector v� t? kh�a |
-| Nh�m D. Kh�ch h�ng v� h?i tho?i | customers, chat\_sessions, chat\_messages | Ng??i d�ng chatbox v� to�n b? l?ch s? tr� chuy?n |
-| Nh�m E. Chuy?n CSKH v� t�ch h?p Facebook Messenger | staff\_members, staff\_shifts, handoff\_tickets, notification\_deliveries, meta\_page\_credentials, meta\_webhook\_events | Chuy?n c�u h?i AI kh�ng tr? l?i ???c cho nh�n vi�n tr?c qua Facebook Messenger |
-| Nh�m F. V?n h�nh v� ki?m to�n | outbox\_events, audit\_logs | H�ng ??i b?t ??ng b? v� nh?t k� ki?m to�n |
+| Nhóm A. Cấu hình hệ thống | ai\_prompts, sites | Cấu hình website nhúng, bộ prompt AI |
+| Nhóm B. Dữ liệu dự án bất động sản | projects, buildings, units, amenities, sales\_policies, faqs, project\_documents | Dữ liệu gốc do đội kinh doanh quản lý, là "sự thật" của hệ thống |
+| Nhóm C. Kho tri thức cho AI | knowledge\_chunks | Bản sao đã xử lý của nhóm B để AI tra cứu nhanh bằng vector và từ khóa |
+| Nhóm D. Khách hàng và hội thoại | customers, chat\_sessions, chat\_messages | Người dùng chatbox và toàn bộ lịch sử trò chuyện |
+| Nhóm E. Chuyển CSKH và tích hợp Facebook Messenger | staff\_members, staff\_shifts, handoff\_tickets, notification\_deliveries, meta\_page\_credentials, meta\_webhook\_events | Chuyển câu hỏi AI không trả lời được cho nhân viên trực qua Facebook Messenger |
+| Nhóm F. Vận hành và kiểm toán | outbox\_events, audit\_logs | Hàng đợi bất đồng bộ và nhật ký kiểm toán |
 
-## 2.2 S? ?? quan h?
+## 2.2 Sơ đồ quan hệ
 
-sites ?????< customers ??< chat\_sessions ??< chat\_messages
+sites ──┬──< customers ──< chat\_sessions ──< chat\_messages
 
-? ? ? ?
+│ │ │ │
 
-? ? ????????? ?
+│ │ └───────┐ │
 
-? ???< handoff\_tickets >?????????????
+│ └──< handoff\_tickets >────┴───────┘
 
-? ? ???< notification\_deliveries >?? staff\_members ??< staff\_shifts
+│ │ └──< notification\_deliveries >── staff\_members ──< staff\_shifts
 
-? ??? (assigned\_staff\_id) ????????????????????
+│ └── (assigned\_staff\_id) ───────────────────┘
 
-??? project\_ids[] ??> projects ?????< buildings ??< units
+└── project\_ids[] ──> projects ──┬──< buildings ──< units
 
-???< amenities
+├──< amenities
 
-???< sales\_policies
+├──< sales\_policies
 
-???< faqs
+├──< faqs
 
-???< project\_documents
+├──< project\_documents
 
-???< knowledge\_chunks (sinh t? ??ng t? c�c b?ng b�n tr�n)
+└──< knowledge\_chunks (sinh tự động từ các bảng bên trên)
 
-ai\_prompts ??< sites, chat\_messages outbox\_events: h�ng ??i s? ki?n d�ng chung
+ai\_prompts ──< sites, chat\_messages outbox\_events: hàng đợi sự kiện dùng chung
 
-meta\_page\_credentials, meta\_webhook\_events: t�ch h?p Meta audit\_logs: nh?t k� truy c?p d? li?u nh?y c?m
+meta\_page\_credentials, meta\_webhook\_events: tích hợp Meta audit\_logs: nhật ký truy cập dữ liệu nhạy cảm
 
-## 2.3 Danh s�ch quan h?
+## 2.3 Danh sách quan hệ
 
-| **B?ng cha** | **B?ng con** | **Quan h?** | **Khi x�a cha** |
+| **Bảng cha** | **Bảng con** | **Quan hệ** | **Khi xóa cha** |
 | --- | --- | --- | --- |
-| projects | buildings, units, amenities, sales\_policies, faqs, project\_documents, knowledge\_chunks | 1 - nhi?u | X�a theo (CASCADE) |
-| buildings | units | 1 - nhi?u | building\_id v? NULL |
-| sites | customers, chat\_sessions | 1 - nhi?u | Kh�ng cho x�a (RESTRICT) |
-| sites | projects | nhi?u - nhi?u | Qua m?ng sites.project\_ids (kh�ng c� kh�a ngo?i c?ng) |
-| customers | chat\_sessions, handoff\_tickets | 1 - nhi?u | Kh�ng cho x�a; d�ng ?n danh h�a (anonymized\_at) |
-| chat\_sessions | chat\_messages | 1 - nhi?u | X�a theo (CASCADE) |
-| chat\_messages | handoff\_tickets | 1 - nhi?u | Kh�ng cho x�a |
-| handoff\_tickets | notification\_deliveries | 1 - nhi?u | X�a theo (CASCADE) |
-| staff\_members | staff\_shifts, notification\_deliveries, handoff\_tickets | 1 - nhi?u | staff\_shifts x�a theo, b?ng kh�c gi? |
-| ai\_prompts | sites, chat\_messages | 1 - nhi?u | Kh�ng cho x�a prompt ?� d�ng |
+| projects | buildings, units, amenities, sales\_policies, faqs, project\_documents, knowledge\_chunks | 1 - nhiều | Xóa theo (CASCADE) |
+| buildings | units | 1 - nhiều | building\_id về NULL |
+| sites | customers, chat\_sessions | 1 - nhiều | Không cho xóa (RESTRICT) |
+| sites | projects | nhiều - nhiều | Qua mảng sites.project\_ids (không có khóa ngoại cứng) |
+| customers | chat\_sessions, handoff\_tickets | 1 - nhiều | Không cho xóa; dùng ẩn danh hóa (anonymized\_at) |
+| chat\_sessions | chat\_messages | 1 - nhiều | Xóa theo (CASCADE) |
+| chat\_messages | handoff\_tickets | 1 - nhiều | Không cho xóa |
+| handoff\_tickets | notification\_deliveries | 1 - nhiều | Xóa theo (CASCADE) |
+| staff\_members | staff\_shifts, notification\_deliveries, handoff\_tickets | 1 - nhiều | staff\_shifts xóa theo, bảng khác giữ |
+| ai\_prompts | sites, chat\_messages | 1 - nhiều | Không cho xóa prompt đã dùng |
 
-# 3. Nguy�n t?c thi?t k? ?? AI l?y d? li?u ch�nh x�c
+# 3. Nguyên tắc thiết kế để AI lấy dữ liệu chính xác
 
-?�y l� ph?n quan tr?ng nh?t c?a thi?t k?, v� quy?t ??nh AI c� tr? l?i ?�ng hay kh�ng.
+Đây là phần quan trọng nhất của thiết kế, vì quyết định AI có trả lời đúng hay không.
 
-1. **D? li?u thay ??i nhanh ??c tr?c ti?p t? b?ng, kh�ng ??c t? vector.** Gi� v� tr?ng th�i c?n (units.price, units.status) thay ??i h?ng ng�y. N?u ch? d?a v�o vector th� AI c� th? n�i gi� c? ho?c g?i � c?n ?� b�n. V� v?y AI g?i h�m search\_units() ?? l?y s? li?u m?i nh?t.
-2. **D? li?u m� t? ???c chuy?n th�nh v?n b?n ti?ng Vi?t t? nhi�n r?i m?i t?o vector.** M?t chunk ph?i t? ?? ng? c?nh, v� d? "C?n A1-1205, t�a A1, t?ng 12, 2 ph�ng ng?, 68 m2...". Kh�ng d�ng JSON th� v� vector hi?u k�m.
-3. **T�m ki?m lai (hybrid).** Vector gi?i hi?u � ("ch? cho con ch?i" kh?p "khu vui ch?i tr? em"), full-text gi?i kh?p t? ch�nh x�c (m� c?n, t�n t�a). Hai k?t qu? ???c h?p nh?t b?ng thu?t to�n RRF.
-4. **M?i c�u tr? l?i ph?i truy ???c ngu?n.** AI tr? v? danh s�ch source\_ids, h? th?ng l?u v�o chat\_messages.source\_chunk\_ids. Kh�ng c� ngu?n th� kh�ng cho ph�p tr? l?i.
-5. **Ch? embed l?i khi n?i dung ??i.** C?t content\_hash so s�nh v?i b?n c?, ti?t ki?m chi ph� v� th?i gian.
-6. **C� c�ng t?c t?t d? li?u.** is\_active = false ? d? �n, ch�nh s�ch, t�i li?u hay chunk s? khi?n AI ng?ng d�ng ngay l?p t?c, d�ng khi ph�t hi?n d? li?u sai.
-7. **V?n b?n nh?y c?m do con ng??i duy?t.** Ph�p l�, chi?t kh?u, ti?n ?? ch? l?y nguy�n v?n t? projects.legal\_status v� sales\_policies. AI kh�ng ???c di?n gi?i th�m.
+1. **Dữ liệu thay đổi nhanh đọc trực tiếp từ bảng, không đọc từ vector.** Giá và trạng thái căn (units.price, units.status) thay đổi hằng ngày. Nếu chỉ dựa vào vector thì AI có thể nói giá cũ hoặc gợi ý căn đã bán. Vì vậy AI gọi hàm search\_units() để lấy số liệu mới nhất.
+2. **Dữ liệu mô tả được chuyển thành văn bản tiếng Việt tự nhiên rồi mới tạo vector.** Một chunk phải tự đủ ngữ cảnh, ví dụ "Căn A1-1205, tòa A1, tầng 12, 2 phòng ngủ, 68 m2...". Không dùng JSON thô vì vector hiểu kém.
+3. **Tìm kiếm lai (hybrid).** Vector giỏi hiểu ý ("chỗ cho con chơi" khớp "khu vui chơi trẻ em"), full-text giỏi khớp từ chính xác (mã căn, tên tòa). Hai kết quả được hợp nhất bằng thuật toán RRF.
+4. **Mọi câu trả lời phải truy được nguồn.** AI trả về danh sách source\_ids, hệ thống lưu vào chat\_messages.source\_chunk\_ids. Không có nguồn thì không cho phép trả lời.
+5. **Chỉ embed lại khi nội dung đổi.** Cột content\_hash so sánh với bản cũ, tiết kiệm chi phí và thời gian.
+6. **Có công tắc tắt dữ liệu.** is\_active = false ở dự án, chính sách, tài liệu hay chunk sẽ khiến AI ngừng dùng ngay lập tức, dùng khi phát hiện dữ liệu sai.
+7. **Văn bản nhạy cảm do con người duyệt.** Pháp lý, chiết khấu, tiến độ chỉ lấy nguyên văn từ projects.legal\_status và sales\_policies. AI không được diễn giải thêm.
 
-# 4. T? ?i?n d? li?u
+# 4. Từ điển dữ liệu
 
-V?i m?i b?ng, ph?n d??i li?t k� c?t, ki?u d? li?u, r�ng bu?c v� � ngh?a. Script ??y ?? n?m trong file schema.sql.
+Với mỗi bảng, phần dưới liệt kê cột, kiểu dữ liệu, ràng buộc và ý nghĩa. Script đầy đủ nằm trong file schema.sql.
 
-## Nh�m A. C?u h�nh h? th?ng
+## Nhóm A. Cấu hình hệ thống
 
-### 4.1. B?ng ai\_prompts
+### 4.1. Bảng ai\_prompts
 
-L?u c�c phi�n b?n system prompt v� persona c?a tr? l� AI. Cho ph�p ??i prompt kh�ng c?n deploy v� quay lui khi prompt m?i k�m h?n.
+Lưu các phiên bản system prompt và persona của trợ lý AI. Cho phép đổi prompt không cần deploy và quay lui khi prompt mới kém hơn.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| name | text | NOT NULL | T�n b? prompt, v� d? "sale\_default" |
-| version | int | NOT NULL DEFAULT 1 | S? phi�n b?n t?ng d?n |
-| system\_prompt | text | NOT NULL | N?i dung system prompt (c� bi?n {{...}}) |
-| persona | jsonb | NOT NULL DEFAULT '{}' | T�n tr? l�, gi?ng ?i?u, c�ch x?ng h�, c�u ch�o m?u |
-| output\_schema | jsonb |  | JSON Schema ??u ra b?t bu?c c?a LLM |
-| is\_active | boolean | NOT NULL DEFAULT false | B?n ?ang d�ng |
-| created\_by | text |  | Ng??i t?o |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| name | text | NOT NULL | Tên bộ prompt, ví dụ "sale\_default" |
+| version | int | NOT NULL DEFAULT 1 | Số phiên bản tăng dần |
+| system\_prompt | text | NOT NULL | Nội dung system prompt (có biến {{...}}) |
+| persona | jsonb | NOT NULL DEFAULT '{}' | Tên trợ lý, giọng điệu, cách xưng hô, câu chào mẫu |
+| output\_schema | jsonb |  | JSON Schema đầu ra bắt buộc của LLM |
+| is\_active | boolean | NOT NULL DEFAULT false | Bản đang dùng |
+| created\_by | text |  | Người tạo |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* R�ng bu?c: UNIQUE (name, version)
+* Ràng buộc: UNIQUE (name, version)
 
-### 4.2. B?ng sites
+### 4.2. Bảng sites
 
-M?i website nh�ng chatbox l� m?t b?n ghi. Quy?t ??nh origin n�o ???c g?i API, t? v?n d? �n n�o, d�ng LLM n�o.
+Mỗi website nhúng chatbox là một bản ghi. Quyết định origin nào được gọi API, tư vấn dự án nào, dùng LLM nào.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| name | text | NOT NULL | T�n website |
-| site\_key | text | NOT NULL UNIQUE | Kh�a c�ng khai g?n trong th? script (kh�ng ph?i b� m?t) |
-| allowed\_origins | text[] | NOT NULL | Danh s�ch origin ???c ph�p, v� d? https://abc.vn |
-| project\_ids | uuid[] | NOT NULL DEFAULT '{}' | C�c d? �n m� website n�y ???c t? v?n |
-| llm\_config | jsonb | NOT NULL DEFAULT '{}' | C?u h�nh LLM: provider ch�nh, model, provider d? ph�ng, temperature, max\_output\_tokens |
-| prompt\_id | uuid | REFERENCES ai\_prompts(id) | B? prompt d�ng cho site |
-| handoff\_config | jsonb | NOT NULL DEFAULT '{}' | Ph�t ch? nh?n ticket tr??c khi leo thang, email d? ph�ng, gi? l�m vi?c |
-| rate\_limit\_config | jsonb | NOT NULL DEFAULT '{}' | Gi?i h?n tin/ph�t, tin/phi�n, token/ng�y |
-| widget\_config | jsonb | NOT NULL DEFAULT '{}' | M�u s?c, logo, l?i ch�o, v? tr� n�t chat |
-| is\_active | boolean | NOT NULL DEFAULT true | T?t = widget ng?ng ho?t ??ng (c�ng t?c kh?n c?p) |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| name | text | NOT NULL | Tên website |
+| site\_key | text | NOT NULL UNIQUE | Khóa công khai gắn trong thẻ script (không phải bí mật) |
+| allowed\_origins | text[] | NOT NULL | Danh sách origin được phép, ví dụ https://abc.vn |
+| project\_ids | uuid[] | NOT NULL DEFAULT '{}' | Các dự án mà website này được tư vấn |
+| llm\_config | jsonb | NOT NULL DEFAULT '{}' | Cấu hình LLM: provider chính, model, provider dự phòng, temperature, max\_output\_tokens |
+| prompt\_id | uuid | REFERENCES ai\_prompts(id) | Bộ prompt dùng cho site |
+| handoff\_config | jsonb | NOT NULL DEFAULT '{}' | Phút chờ nhận ticket trước khi leo thang, email dự phòng, giờ làm việc |
+| rate\_limit\_config | jsonb | NOT NULL DEFAULT '{}' | Giới hạn tin/phút, tin/phiên, token/ngày |
+| widget\_config | jsonb | NOT NULL DEFAULT '{}' | Màu sắc, logo, lời chào, vị trí nút chat |
+| is\_active | boolean | NOT NULL DEFAULT true | Tắt = widget ngừng hoạt động (công tắc khẩn cấp) |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-## Nh�m B. D? li?u d? �n b?t ??ng s?n
+## Nhóm B. Dữ liệu dự án bất động sản
 
-### 4.3. B?ng projects
+### 4.3. Bảng projects
 
-Th�ng tin t?ng quan d? �n b?t ??ng s?n.
+Thông tin tổng quan dự án bất động sản.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| code | text | NOT NULL UNIQUE | M� d? �n n?i b? |
-| name | text | NOT NULL | T�n d? �n |
-| developer | text |  | Ch? ??u t? |
-| project\_type | text |  | Lo?i h�nh: chung c?, nh� ph?, bi?t th?, ??t n?n... |
-| address | text |  | ??a ch? |
-| district | text |  | Qu?n/huy?n |
-| city | text |  | T?nh/th�nh ph? |
-| lat | numeric(9,6) |  | V? ?? |
-| lng | numeric(9,6) |  | Kinh ?? |
-| total\_area\_m2 | numeric(14,2) |  | T?ng di?n t�ch d? �n |
-| total\_units | int |  | T?ng s? c?n/s?n ph?m |
-| handover\_date | date |  | D? ki?n b�n giao |
-| legal\_status | text |  | T�nh tr?ng ph�p l� (nguy�n v?n do b? ph?n ph�p ch? duy?t) |
-| description | text |  | M� t? t?ng quan |
-| highlights | jsonb | NOT NULL DEFAULT '[]' | ?i?m n?i b?t d?ng danh s�ch chu?i |
-| status | text | NOT NULL DEFAULT 'selling' CHECK (status IN ('upcoming','selling','sold\_out','handed\_over')) | Tr?ng th�i b�n h�ng |
-| is\_active | boolean | NOT NULL DEFAULT true | Cho ph�p AI s? d?ng d? �n n�y |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| code | text | NOT NULL UNIQUE | Mã dự án nội bộ |
+| name | text | NOT NULL | Tên dự án |
+| developer | text |  | Chủ đầu tư |
+| project\_type | text |  | Loại hình: chung cư, nhà phố, biệt thự, đất nền... |
+| address | text |  | Địa chỉ |
+| district | text |  | Quận/huyện |
+| city | text |  | Tỉnh/thành phố |
+| lat | numeric(9,6) |  | Vĩ độ |
+| lng | numeric(9,6) |  | Kinh độ |
+| total\_area\_m2 | numeric(14,2) |  | Tổng diện tích dự án |
+| total\_units | int |  | Tổng số căn/sản phẩm |
+| handover\_date | date |  | Dự kiến bàn giao |
+| legal\_status | text |  | Tình trạng pháp lý (nguyên văn do bộ phận pháp chế duyệt) |
+| description | text |  | Mô tả tổng quan |
+| highlights | jsonb | NOT NULL DEFAULT '[]' | Điểm nổi bật dạng danh sách chuỗi |
+| status | text | NOT NULL DEFAULT 'selling' CHECK (status IN ('upcoming','selling','sold\_out','handed\_over')) | Trạng thái bán hàng |
+| is\_active | boolean | NOT NULL DEFAULT true | Cho phép AI sử dụng dự án này |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_projects\_active ON projects (is\_active, status)
+* Chỉ mục: idx\_projects\_active ON projects (is\_active, status)
 
-### 4.4. B?ng buildings
+### 4.4. Bảng buildings
 
-T�a/kh?i/ph�n khu trong d? �n.
+Tòa/khối/phân khu trong dự án.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
-| name | text | NOT NULL | T�n t�a/ph�n khu |
-| total\_floors | int |  | S? t?ng |
-| description | text |  | M� t? |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
+| name | text | NOT NULL | Tên tòa/phân khu |
+| total\_floors | int |  | Số tầng |
+| description | text |  | Mô tả |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* R�ng bu?c: UNIQUE (project\_id, name)
+* Ràng buộc: UNIQUE (project\_id, name)
 
-### 4.5. B?ng units
+### 4.5. Bảng units
 
-C?n h?/s?n ph?m b�n. Gi� v� tr?ng th�i lu�n ???c AI ??c tr?c ti?p t? b?ng n�y (kh�ng d?a v�o vector) v� thay ??i th??ng xuy�n.
+Căn hộ/sản phẩm bán. Giá và trạng thái luôn được AI đọc trực tiếp từ bảng này (không dựa vào vector) vì thay đổi thường xuyên.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
-| building\_id | uuid | REFERENCES buildings(id) ON DELETE SET NULL | T�a/ph�n khu |
-| code | text | NOT NULL | M� c?n, v� d? A1-1205 |
-| floor | int |  | T?ng |
-| unit\_type | text |  | Lo?i: studio, 1PN, 2PN, shophouse... |
-| bedrooms | smallint |  | S? ph�ng ng? |
-| bathrooms | smallint |  | S? ph�ng t?m/WC |
-| area\_gross\_m2 | numeric(8,2) |  | Di?n t�ch tim t??ng |
-| area\_net\_m2 | numeric(8,2) |  | Di?n t�ch th�ng th?y |
-| direction | text |  | H??ng c?n |
-| balcony\_direction | text |  | H??ng ban c�ng |
-| view | text |  | View (s�ng, c�ng vi�n, n?i khu...) |
-| price | numeric(16,0) |  | Gi� b�n (VND). NULL = ch?a c�ng b?, AI kh�ng ???c n�u gi� |
-| price\_per\_m2 | numeric(14,0) |  | ??n gi�/m2 (VND) |
-| price\_note | text |  | Ghi ch� gi�: ?�/ch?a VAT, kinh ph� b?o tr�... |
-| status | text | NOT NULL DEFAULT 'available' CHECK (status IN ('available','reserved','sold')) | Tr?ng th�i c?n |
-| floorplan\_url | text |  | Link m?t b?ng |
-| features | jsonb | NOT NULL DEFAULT '{}' | Thu?c t�nh m? r?ng: n?i th?t b�n giao, s? ch? ?? xe... |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
+| building\_id | uuid | REFERENCES buildings(id) ON DELETE SET NULL | Tòa/phân khu |
+| code | text | NOT NULL | Mã căn, ví dụ A1-1205 |
+| floor | int |  | Tầng |
+| unit\_type | text |  | Loại: studio, 1PN, 2PN, shophouse... |
+| bedrooms | smallint |  | Số phòng ngủ |
+| bathrooms | smallint |  | Số phòng tắm/WC |
+| area\_gross\_m2 | numeric(8,2) |  | Diện tích tim tường |
+| area\_net\_m2 | numeric(8,2) |  | Diện tích thông thủy |
+| direction | text |  | Hướng căn |
+| balcony\_direction | text |  | Hướng ban công |
+| view | text |  | View (sông, công viên, nội khu...) |
+| price | numeric(16,0) |  | Giá bán (VND). NULL = chưa công bố, AI không được nêu giá |
+| price\_per\_m2 | numeric(14,0) |  | Đơn giá/m2 (VND) |
+| price\_note | text |  | Ghi chú giá: đã/chưa VAT, kinh phí bảo trì... |
+| status | text | NOT NULL DEFAULT 'available' CHECK (status IN ('available','reserved','sold')) | Trạng thái căn |
+| floorplan\_url | text |  | Link mặt bằng |
+| features | jsonb | NOT NULL DEFAULT '{}' | Thuộc tính mở rộng: nội thất bàn giao, số chỗ đỗ xe... |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* R�ng bu?c: UNIQUE (project\_id, code)
-* R�ng bu?c: CHECK (price IS NULL OR price >= 0)
-* Ch? m?c: idx\_units\_search ON units (project\_id, status, bedrooms, price)
-* Ch? m?c: idx\_units\_building ON units (building\_id)
+* Ràng buộc: UNIQUE (project\_id, code)
+* Ràng buộc: CHECK (price IS NULL OR price >= 0)
+* Chỉ mục: idx\_units\_search ON units (project\_id, status, bedrooms, price)
+* Chỉ mục: idx\_units\_building ON units (building\_id)
 
-### 4.6. B?ng amenities
+### 4.6. Bảng amenities
 
-Ti?n �ch n?i khu v� ti?n �ch xung quanh d? �n.
+Tiện ích nội khu và tiện ích xung quanh dự án.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
-| category | text |  | Nh�m: gi�o d?c, y t?, th? thao, th??ng m?i, giao th�ng... |
-| name | text | NOT NULL | T�n ti?n �ch |
-| description | text |  | M� t? |
-| is\_internal | boolean | NOT NULL DEFAULT true | true = n?i khu, false = xung quanh |
-| distance\_km | numeric(6,2) |  | Kho?ng c�ch t?i d? �n (km) |
-| travel\_min | int |  | Th?i gian di chuy?n (ph�t) |
-| sort\_order | int | NOT NULL DEFAULT 0 | Th? t? hi?n th? |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
+| category | text |  | Nhóm: giáo dục, y tế, thể thao, thương mại, giao thông... |
+| name | text | NOT NULL | Tên tiện ích |
+| description | text |  | Mô tả |
+| is\_internal | boolean | NOT NULL DEFAULT true | true = nội khu, false = xung quanh |
+| distance\_km | numeric(6,2) |  | Khoảng cách tới dự án (km) |
+| travel\_min | int |  | Thời gian di chuyển (phút) |
+| sort\_order | int | NOT NULL DEFAULT 0 | Thứ tự hiển thị |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_amenities\_project ON amenities (project\_id, is\_internal)
+* Chỉ mục: idx\_amenities\_project ON amenities (project\_id, is\_internal)
 
-### 4.7. B?ng sales\_policies
+### 4.7. Bảng sales\_policies
 
-Ch�nh s�ch b�n h�ng: thanh to�n, vay, ?u ?�i, ??t ch?. ?�y l� ngu?n duy nh?t ?? AI n�i v? chi?t kh?u hay ?u ?�i.
+Chính sách bán hàng: thanh toán, vay, ưu đãi, đặt chỗ. Đây là nguồn duy nhất để AI nói về chiết khấu hay ưu đãi.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
 | policy\_type | text | NOT NULL | payment | discount | loan | booking | other |
-| title | text | NOT NULL | Ti�u ?? ch�nh s�ch |
-| content | text | NOT NULL | N?i dung chi ti?t |
-| valid\_from | date |  | Hi?u l?c t? |
-| valid\_to | date |  | Hi?u l?c ??n (NULL = ch?a x�c ??nh h?t h?n) |
-| is\_active | boolean | NOT NULL DEFAULT true | ?ang �p d?ng |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| title | text | NOT NULL | Tiêu đề chính sách |
+| content | text | NOT NULL | Nội dung chi tiết |
+| valid\_from | date |  | Hiệu lực từ |
+| valid\_to | date |  | Hiệu lực đến (NULL = chưa xác định hết hạn) |
+| is\_active | boolean | NOT NULL DEFAULT true | Đang áp dụng |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_policies\_project ON sales\_policies (project\_id, policy\_type) WHERE is\_active
+* Chỉ mục: idx\_policies\_project ON sales\_policies (project\_id, policy\_type) WHERE is\_active
 
-### 4.8. B?ng faqs
+### 4.8. Bảng faqs
 
-C�u h?i th??ng g?p do ??i kinh doanh so?n s?n. C�u tr? l?i ? ?�y c� ?? tin c?y cao nh?t.
+Câu hỏi thường gặp do đội kinh doanh soạn sẵn. Câu trả lời ở đây có độ tin cậy cao nhất.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
-| question | text | NOT NULL | C�u h?i |
-| answer | text | NOT NULL | C�u tr? l?i ?� duy?t |
-| sort\_order | int | NOT NULL DEFAULT 0 | Th? t? |
-| is\_active | boolean | NOT NULL DEFAULT true | ?ang d�ng |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
+| question | text | NOT NULL | Câu hỏi |
+| answer | text | NOT NULL | Câu trả lời đã duyệt |
+| sort\_order | int | NOT NULL DEFAULT 0 | Thứ tự |
+| is\_active | boolean | NOT NULL DEFAULT true | Đang dùng |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_faqs\_project ON faqs (project\_id) WHERE is\_active
+* Chỉ mục: idx\_faqs\_project ON faqs (project\_id) WHERE is\_active
 
-### 4.9. B?ng project\_documents
+### 4.9. Bảng project\_documents
 
-T�i li?u d? �n (brochure, b?ng gi�, h? s? ph�p l�...). V?n b?n tr�ch xu?t ???c c?t th�nh nhi?u chunk ?? AI tra c?u.
+Tài liệu dự án (brochure, bảng giá, hồ sơ pháp lý...). Văn bản trích xuất được cắt thành nhiều chunk để AI tra cứu.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n |
-| title | text | NOT NULL | T�n t�i li?u |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án |
+| title | text | NOT NULL | Tên tài liệu |
 | doc\_type | text |  | brochure | legal | price\_list | contract | other |
-| file\_url | text |  | ???ng d?n file g?c |
-| extracted\_text | text |  | V?n b?n ?� tr�ch xu?t t? file |
-| version | text |  | Phi�n b?n t�i li?u |
-| is\_active | boolean | NOT NULL DEFAULT true | Cho ph�p AI d�ng |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| file\_url | text |  | Đường dẫn file gốc |
+| extracted\_text | text |  | Văn bản đã trích xuất từ file |
+| version | text |  | Phiên bản tài liệu |
+| is\_active | boolean | NOT NULL DEFAULT true | Cho phép AI dùng |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_docs\_project ON project\_documents (project\_id) WHERE is\_active
+* Chỉ mục: idx\_docs\_project ON project\_documents (project\_id) WHERE is\_active
 
-## Nh�m C. Kho tri th?c cho AI
+## Nhóm C. Kho tri thức cho AI
 
-### 4.10. B?ng knowledge\_chunks
+### 4.10. Bảng knowledge\_chunks
 
-Kho tri th?c AI. M?i d�ng l� m?t ?o?n v?n b?n ti?ng Vi?t t? ?? ng? c?nh, sinh t? ??ng t? c�c b?ng nh�m B. AI ch? ???c ph�p tr? l?i d?a tr�n n?i dung l?y t? b?ng n�y v� t? c�c h�m tra c?u c� c?u tr�c.
+Kho tri thức AI. Mỗi dòng là một đoạn văn bản tiếng Việt tự đủ ngữ cảnh, sinh tự động từ các bảng nhóm B. AI chỉ được phép trả lời dựa trên nội dung lấy từ bảng này và từ các hàm tra cứu có cấu trúc.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | D? �n (d�ng ?? l?c nhanh) |
-| source\_type | text | NOT NULL CHECK (source\_type IN ('project','building','unit','amenity','policy','faq','document')) | Ngu?n sinh ra chunk |
-| source\_id | uuid | NOT NULL | Id b?n ghi ngu?n |
-| chunk\_index | int | NOT NULL DEFAULT 0 | Th? t? chunk khi m?t ngu?n ???c c?t nhi?u ?o?n |
-| title | text |  | Ti�u ?? ng?n ?? hi?n th? ngu?n |
-| content | text | NOT NULL | N?i dung chunk |
-| metadata | jsonb | NOT NULL DEFAULT '{}' | Thu?c t�nh l?c: bedrooms, price, status, category... |
-| embedding | vector(768) |  | Vector ng? ngh?a (NULL khi ch?a embed) |
-| embedding\_model | text |  | T�n model ?� t?o vector (?? bi?t khi ??i model) |
-| embedding\_status | text | NOT NULL DEFAULT 'pending' CHECK (embedding\_status IN ('pending','done','failed')) | Tr?ng th�i embedding |
-| content\_hash | text | NOT NULL | SHA-256 c?a content, ch? embed l?i khi hash ??i |
-| token\_count | int |  | S? token ??c t�nh |
-| tsv | tsvector | GENERATED (sinh t? ??ng) | Ch? m?c full-text kh�ng d?u (t? sinh) |
-| is\_active | boolean | NOT NULL DEFAULT true | false = AI kh�ng ???c d�ng chunk n�y |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| project\_id | uuid | NOT NULL REFERENCES projects(id) ON DELETE CASCADE | Dự án (dùng để lọc nhanh) |
+| source\_type | text | NOT NULL CHECK (source\_type IN ('project','building','unit','amenity','policy','faq','document')) | Nguồn sinh ra chunk |
+| source\_id | uuid | NOT NULL | Id bản ghi nguồn |
+| chunk\_index | int | NOT NULL DEFAULT 0 | Thứ tự chunk khi một nguồn được cắt nhiều đoạn |
+| title | text |  | Tiêu đề ngắn để hiển thị nguồn |
+| content | text | NOT NULL | Nội dung chunk |
+| metadata | jsonb | NOT NULL DEFAULT '{}' | Thuộc tính lọc: bedrooms, price, status, category... |
+| embedding | vector(768) |  | Vector ngữ nghĩa (NULL khi chưa embed) |
+| embedding\_model | text |  | Tên model đã tạo vector (để biết khi đổi model) |
+| embedding\_status | text | NOT NULL DEFAULT 'pending' CHECK (embedding\_status IN ('pending','done','failed')) | Trạng thái embedding |
+| content\_hash | text | NOT NULL | SHA-256 của content, chỉ embed lại khi hash đổi |
+| token\_count | int |  | Số token ước tính |
+| tsv | tsvector | GENERATED (sinh tự động) | Chỉ mục full-text không dấu (tự sinh) |
+| is\_active | boolean | NOT NULL DEFAULT true | false = AI không được dùng chunk này |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* R�ng bu?c: UNIQUE (source\_type, source\_id, chunk\_index)
-* Ch? m?c: idx\_kc\_vec ON knowledge\_chunks USING hnsw (embedding vector\_cosine\_ops) WITH (m = 16, ef\_construction = 64)
-* Ch? m?c: idx\_kc\_tsv ON knowledge\_chunks USING gin (tsv)
-* Ch? m?c: idx\_kc\_project ON knowledge\_chunks (project\_id, source\_type) WHERE is\_active
-* Ch? m?c: idx\_kc\_pending ON knowledge\_chunks (embedding\_status) WHERE embedding\_status <> 'done'
-* Ch? m?c: idx\_kc\_meta ON knowledge\_chunks USING gin (metadata jsonb\_path\_ops)
+* Ràng buộc: UNIQUE (source\_type, source\_id, chunk\_index)
+* Chỉ mục: idx\_kc\_vec ON knowledge\_chunks USING hnsw (embedding vector\_cosine\_ops) WITH (m = 16, ef\_construction = 64)
+* Chỉ mục: idx\_kc\_tsv ON knowledge\_chunks USING gin (tsv)
+* Chỉ mục: idx\_kc\_project ON knowledge\_chunks (project\_id, source\_type) WHERE is\_active
+* Chỉ mục: idx\_kc\_pending ON knowledge\_chunks (embedding\_status) WHERE embedding\_status <> 'done'
+* Chỉ mục: idx\_kc\_meta ON knowledge\_chunks USING gin (metadata jsonb\_path\_ops)
 
-## Nh�m D. Kh�ch h�ng v� h?i tho?i
+## Nhóm D. Khách hàng và hội thoại
 
-### 4.11. B?ng customers
+### 4.11. Bảng customers
 
-Kh�ch h�ng ??ng k� tr??c khi chat. S?T v� email ???c m� h�a ? t?ng ?ng d?ng; c?t \_hash d�ng ?? t�m ki?m v� ch?ng tr�ng m� kh�ng c?n gi?i m�.
+Khách hàng đăng ký trước khi chat. SĐT và email được mã hóa ở tầng ứng dụng; cột \_hash dùng để tìm kiếm và chống trùng mà không cần giải mã.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| site\_id | uuid | NOT NULL REFERENCES sites(id) | Website kh�ch ??ng k� |
-| full\_name | text | NOT NULL | T�n kh�ch (???c ph�p ??a v�o prompt AI ?? x?ng h�) |
-| phone\_enc | bytea |  | S?T m� h�a AES-256-GCM |
-| phone\_hash | bytea |  | HMAC-SHA256 c?a S?T ?� chu?n h�a (E.164) |
-| phone\_last4 | char(4) |  | 4 s? cu?i ?? hi?n th? che |
-| email\_enc | bytea |  | Email m� h�a AES-256-GCM |
-| email\_hash | bytea |  | HMAC-SHA256 c?a email ?� chu?n h�a (ch? th??ng) |
-| consent\_at | timestamptz | NOT NULL | Th?i ?i?m ??ng � x? l� d? li?u c� nh�n |
-| consent\_version | text | NOT NULL | Phi�n b?n v?n b?n ??ng � ?� hi?n th? |
-| source\_url | text |  | Trang kh�ch ?ang xem khi ??ng k� |
-| utm | jsonb | NOT NULL DEFAULT '{}' | Th�ng tin chi?n d?ch qu?ng c�o |
-| profile | jsonb | NOT NULL DEFAULT '{}' | H? s? nhu c?u: budget\_max, bedrooms, purpose, timeline, area... |
-| lead\_score | smallint | NOT NULL DEFAULT 0 CHECK (lead\_score BETWEEN 0 AND 100) | ?i?m ti?m n?ng 0-100 |
-| lead\_status | text | NOT NULL DEFAULT 'new' CHECK (lead\_status IN ('new','engaged','hot','handed\_over','closed')) | Tr?ng th�i lead |
-| last\_seen\_at | timestamptz |  | L?n ho?t ??ng cu?i |
-| anonymized\_at | timestamptz |  | Th?i ?i?m ?n danh h�a (x�a theo y�u c?u ho?c h?t h?n l?u tr?) |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| site\_id | uuid | NOT NULL REFERENCES sites(id) | Website khách đăng ký |
+| full\_name | text | NOT NULL | Tên khách (được phép đưa vào prompt AI để xưng hô) |
+| phone\_enc | bytea |  | SĐT mã hóa AES-256-GCM |
+| phone\_hash | bytea |  | HMAC-SHA256 của SĐT đã chuẩn hóa (E.164) |
+| phone\_last4 | char(4) |  | 4 số cuối để hiển thị che |
+| email\_enc | bytea |  | Email mã hóa AES-256-GCM |
+| email\_hash | bytea |  | HMAC-SHA256 của email đã chuẩn hóa (chữ thường) |
+| consent\_at | timestamptz | NOT NULL | Thời điểm đồng ý xử lý dữ liệu cá nhân |
+| consent\_version | text | NOT NULL | Phiên bản văn bản đồng ý đã hiển thị |
+| source\_url | text |  | Trang khách đang xem khi đăng ký |
+| utm | jsonb | NOT NULL DEFAULT '{}' | Thông tin chiến dịch quảng cáo |
+| profile | jsonb | NOT NULL DEFAULT '{}' | Hồ sơ nhu cầu: budget\_max, bedrooms, purpose, timeline, area... |
+| lead\_score | smallint | NOT NULL DEFAULT 0 CHECK (lead\_score BETWEEN 0 AND 100) | Điểm tiềm năng 0-100 |
+| lead\_status | text | NOT NULL DEFAULT 'new' CHECK (lead\_status IN ('new','engaged','hot','handed\_over','closed')) | Trạng thái lead |
+| last\_seen\_at | timestamptz |  | Lần hoạt động cuối |
+| anonymized\_at | timestamptz |  | Thời điểm ẩn danh hóa (xóa theo yêu cầu hoặc hết hạn lưu trữ) |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* R�ng bu?c: CHECK (phone\_hash IS NOT NULL OR email\_hash IS NOT NULL OR anonymized\_at IS NOT NULL)
-* Ch? m?c: UNIQUE uq\_cust\_phone ON customers (site\_id, phone\_hash) WHERE phone\_hash IS NOT NULL
-* Ch? m?c: UNIQUE uq\_cust\_email ON customers (site\_id, email\_hash) WHERE email\_hash IS NOT NULL
-* Ch? m?c: idx\_cust\_lead ON customers (site\_id, lead\_status, lead\_score DESC)
+* Ràng buộc: CHECK (phone\_hash IS NOT NULL OR email\_hash IS NOT NULL OR anonymized\_at IS NOT NULL)
+* Chỉ mục: UNIQUE uq\_cust\_phone ON customers (site\_id, phone\_hash) WHERE phone\_hash IS NOT NULL
+* Chỉ mục: UNIQUE uq\_cust\_email ON customers (site\_id, email\_hash) WHERE email\_hash IS NOT NULL
+* Chỉ mục: idx\_cust\_lead ON customers (site\_id, lead\_status, lead\_score DESC)
 
-### 4.12. B?ng chat\_sessions
+### 4.12. Bảng chat\_sessions
 
-M?t phi�n tr� chuy?n c?a kh�ch. L?u b?n t�m t?t ?? gi?m s? token ??a v�o prompt.
+Một phiên trò chuyện của khách. Lưu bản tóm tắt để giảm số token đưa vào prompt.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| customer\_id | uuid | NOT NULL REFERENCES customers(id) | Kh�ch h�ng |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| customer\_id | uuid | NOT NULL REFERENCES customers(id) | Khách hàng |
 | site\_id | uuid | NOT NULL REFERENCES sites(id) | Website |
-| project\_id | uuid | REFERENCES projects(id) | D? �n ?ang t? v?n ch�nh (n?u x�c ??nh ???c) |
-| status | text | NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed','handed\_over')) | Tr?ng th�i phi�n |
-| summary | text |  | T�m t?t h?i tho?i do AI t?o |
-| summary\_updated\_at | timestamptz |  | L?n c?p nh?t t�m t?t g?n nh?t |
-| message\_count | int | NOT NULL DEFAULT 0 | S? tin nh?n |
-| ip\_hash | bytea |  | HMAC c?a IP (kh�ng l?u IP g?c) |
-| user\_agent | text |  | Tr�nh duy?t (c?t ng?n) |
-| started\_at | timestamptz | NOT NULL DEFAULT now() | B?t ??u |
-| last\_active\_at | timestamptz | NOT NULL DEFAULT now() | Ho?t ??ng cu?i |
-| ended\_at | timestamptz |  | K?t th�c |
+| project\_id | uuid | REFERENCES projects(id) | Dự án đang tư vấn chính (nếu xác định được) |
+| status | text | NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed','handed\_over')) | Trạng thái phiên |
+| summary | text |  | Tóm tắt hội thoại do AI tạo |
+| summary\_updated\_at | timestamptz |  | Lần cập nhật tóm tắt gần nhất |
+| message\_count | int | NOT NULL DEFAULT 0 | Số tin nhắn |
+| ip\_hash | bytea |  | HMAC của IP (không lưu IP gốc) |
+| user\_agent | text |  | Trình duyệt (cắt ngắn) |
+| started\_at | timestamptz | NOT NULL DEFAULT now() | Bắt đầu |
+| last\_active\_at | timestamptz | NOT NULL DEFAULT now() | Hoạt động cuối |
+| ended\_at | timestamptz |  | Kết thúc |
 
-* Ch? m?c: idx\_sessions\_customer ON chat\_sessions (customer\_id, started\_at DESC)
-* Ch? m?c: idx\_sessions\_active ON chat\_sessions (last\_active\_at) WHERE status = 'active'
+* Chỉ mục: idx\_sessions\_customer ON chat\_sessions (customer\_id, started\_at DESC)
+* Chỉ mục: idx\_sessions\_active ON chat\_sessions (last\_active\_at) WHERE status = 'active'
 
-### 4.13. B?ng chat\_messages
+### 4.13. Bảng chat\_messages
 
-L?ch s? tr� chuy?n t?ng kh�ch. Ngo�i n?i dung c�n l?u ngu?n AI ?� d�ng, s? token v� th?i gian x? l� ?? ki?m to�n v� ?o hi?u n?ng.
+Lịch sử trò chuyện từng khách. Ngoài nội dung còn lưu nguồn AI đã dùng, số token và thời gian xử lý để kiểm toán và đo hiệu năng.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| session\_id | uuid | NOT NULL REFERENCES chat\_sessions(id) ON DELETE CASCADE | Phi�n chat |
-| role | text | NOT NULL CHECK (role IN ('user','assistant','system','tool')) | Vai tr� ng??i g?i |
-| content | text | NOT NULL | N?i dung tin nh?n ?� hi?n th? cho kh�ch |
-| intent | text |  | � ??nh: project\_question, price\_inquiry, booking, chitchat, out\_of\_scope... |
-| answerable | boolean |  | false = AI kh�ng ?? d? li?u, ?� chuy?n CSKH |
-| handoff\_reason | text |  | L� do chuy?n CSKH n?u c� |
-| source\_chunk\_ids | uuid[] | NOT NULL DEFAULT '{}' | C�c chunk/c?n AI ?� d�ng l�m c?n c? |
-| retrieval | jsonb |  | ?i?m truy xu?t, c�c tool ?� g?i v� tham s? (?? debug) |
-| guardrail\_flags | text[] | NOT NULL DEFAULT '{}' | C? an to�n: injection\_suspected, pii\_detected, offtopic... |
-| llm\_provider | text |  | Nh� cung c?p LLM ?� d�ng |
-| llm\_model | text |  | Model ?� d�ng |
-| prompt\_id | uuid | REFERENCES ai\_prompts(id) | Phi�n b?n prompt ?� d�ng |
-| tokens\_in | int |  | Token ??u v�o |
-| tokens\_out | int |  | Token ??u ra |
-| latency\_ms | int |  | T?ng th?i gian x? l� (ms) |
-| error\_code | text |  | M� l?i n?u c� |
-| trace\_id | text |  | M� truy v?t xuy�n su?t log |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| session\_id | uuid | NOT NULL REFERENCES chat\_sessions(id) ON DELETE CASCADE | Phiên chat |
+| role | text | NOT NULL CHECK (role IN ('user','assistant','system','tool')) | Vai trò người gửi |
+| content | text | NOT NULL | Nội dung tin nhắn đã hiển thị cho khách |
+| intent | text |  | Ý định: project\_question, price\_inquiry, booking, chitchat, out\_of\_scope... |
+| answerable | boolean |  | false = AI không đủ dữ liệu, đã chuyển CSKH |
+| handoff\_reason | text |  | Lý do chuyển CSKH nếu có |
+| source\_chunk\_ids | uuid[] | NOT NULL DEFAULT '{}' | Các chunk/căn AI đã dùng làm căn cứ |
+| retrieval | jsonb |  | Điểm truy xuất, các tool đã gọi và tham số (để debug) |
+| guardrail\_flags | text[] | NOT NULL DEFAULT '{}' | Cờ an toàn: injection\_suspected, pii\_detected, offtopic... |
+| llm\_provider | text |  | Nhà cung cấp LLM đã dùng |
+| llm\_model | text |  | Model đã dùng |
+| prompt\_id | uuid | REFERENCES ai\_prompts(id) | Phiên bản prompt đã dùng |
+| tokens\_in | int |  | Token đầu vào |
+| tokens\_out | int |  | Token đầu ra |
+| latency\_ms | int |  | Tổng thời gian xử lý (ms) |
+| error\_code | text |  | Mã lỗi nếu có |
+| trace\_id | text |  | Mã truy vết xuyên suốt log |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* Ch? m?c: idx\_msg\_session ON chat\_messages (session\_id, created\_at)
-* Ch? m?c: idx\_msg\_unanswered ON chat\_messages (created\_at) WHERE answerable = false
+* Chỉ mục: idx\_msg\_session ON chat\_messages (session\_id, created\_at)
+* Chỉ mục: idx\_msg\_unanswered ON chat\_messages (created\_at) WHERE answerable = false
 
-## Nh�m E. Chuy?n CSKH v� t�ch h?p Facebook Messenger
+## Nhóm E. Chuyển CSKH và tích hợp Facebook Messenger
 
-### 4.14. B?ng staff\_members
+### 4.14. Bảng staff\_members
 
-Nh�n vi�n tr?c. Nh?n th�ng b�o qua Facebook Messenger c?a Page. L?u c? h?n c?a "c?a s? 24 gi?" ?? h? th?ng bi?t c�n g?i ???c tin cho nh�n vi�n hay kh�ng. Nh�n vi�n li�n k?t t�i kho?n Messenger b?ng m� d�ng m?t l?n (l?nh DANGKY).
+Nhân viên trực. Nhận thông báo qua Facebook Messenger của Page. Lưu cả hạn của "cửa sổ 24 giờ" để hệ thống biết còn gửi được tin cho nhân viên hay không. Nhân viên liên kết tài khoản Messenger bằng mã dùng một lần (lệnh DANGKY).
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| full\_name | text | NOT NULL | H? t�n nh�n vi�n |
-| role | text | NOT NULL DEFAULT 'agent' CHECK (role IN ('agent','lead','admin')) | Vai tr�: nh�n vi�n, tr??ng ca, qu?n tr? |
-| messenger\_psid | text | UNIQUE | Page-scoped ID (PSID) c?a nh�n vi�n v?i Page. Ch? c� hi?u l?c v?i ?�ng Page n�y |
-| link\_code\_hash | bytea |  | SHA-256 c?a m� li�n k?t d�ng m?t l?n (kh�ng l?u m� r�) |
-| link\_code\_expires\_at | timestamptz |  | H?n m� li�n k?t (15 ph�t) |
-| last\_messenger\_interaction\_at | timestamptz |  | L?n cu?i nh�n vi�n nh?n tin ho?c b?m n�t trong cu?c tr� chuy?n v?i Page |
-| messenger\_window\_expires\_at | timestamptz |  | last\_messenger\_interaction\_at + 24 gi? |
-| backup\_email | text |  | Email d? ph�ng |
-| backup\_telegram\_id | text |  | Telegram d? ph�ng (t�y ch?n) |
-| is\_active | boolean | NOT NULL DEFAULT true | C�n l�m vi?c |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| full\_name | text | NOT NULL | Họ tên nhân viên |
+| role | text | NOT NULL DEFAULT 'agent' CHECK (role IN ('agent','lead','admin')) | Vai trò: nhân viên, trưởng ca, quản trị |
+| messenger\_psid | text | UNIQUE | Page-scoped ID (PSID) của nhân viên với Page. Chỉ có hiệu lực với đúng Page này |
+| link\_code\_hash | bytea |  | SHA-256 của mã liên kết dùng một lần (không lưu mã rõ) |
+| link\_code\_expires\_at | timestamptz |  | Hạn mã liên kết (15 phút) |
+| last\_messenger\_interaction\_at | timestamptz |  | Lần cuối nhân viên nhắn tin hoặc bấm nút trong cuộc trò chuyện với Page |
+| messenger\_window\_expires\_at | timestamptz |  | last\_messenger\_interaction\_at + 24 giờ |
+| backup\_email | text |  | Email dự phòng |
+| backup\_telegram\_id | text |  | Telegram dự phòng (tùy chọn) |
+| is\_active | boolean | NOT NULL DEFAULT true | Còn làm việc |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-### 4.15. B?ng staff\_shifts
+### 4.15. Bảng staff\_shifts
 
-L?ch tr?c. H? th?ng tra b?ng n�y ?? bi?t g?i th�ng b�o cho ai.
+Lịch trực. Hệ thống tra bảng này để biết gửi thông báo cho ai.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| staff\_id | uuid | NOT NULL REFERENCES staff\_members(id) ON DELETE CASCADE | Nh�n vi�n |
-| project\_id | uuid | REFERENCES projects(id) | D? �n ph? tr�ch (NULL = t?t c? d? �n) |
-| starts\_at | timestamptz | NOT NULL | B?t ??u ca |
-| ends\_at | timestamptz | NOT NULL | K?t th�c ca |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| staff\_id | uuid | NOT NULL REFERENCES staff\_members(id) ON DELETE CASCADE | Nhân viên |
+| project\_id | uuid | REFERENCES projects(id) | Dự án phụ trách (NULL = tất cả dự án) |
+| starts\_at | timestamptz | NOT NULL | Bắt đầu ca |
+| ends\_at | timestamptz | NOT NULL | Kết thúc ca |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* R�ng bu?c: CHECK (ends\_at > starts\_at)
-* Ch? m?c: idx\_shifts\_time ON staff\_shifts (starts\_at, ends\_at)
+* Ràng buộc: CHECK (ends\_at > starts\_at)
+* Chỉ mục: idx\_shifts\_time ON staff\_shifts (starts\_at, ends\_at)
 
-### 4.16. B?ng handoff\_tickets
+### 4.16. Bảng handoff\_tickets
 
-Ticket chuy?n CSKH khi AI kh�ng tr? l?i ???c ho?c kh�ch mu?n g?p ng??i. L� trung t�m c?a lu?ng th�ng b�o qua Messenger.
+Ticket chuyển CSKH khi AI không trả lời được hoặc khách muốn gặp người. Là trung tâm của luồng thông báo qua Messenger.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
-| ticket\_no | bigint | GENERATED ALWAYS AS IDENTITY UNIQUE | S? hi?u ng?n ?? nh�n vi�n nh?n l?nh, v� d? NHAN 1042 |
-| customer\_id | uuid | NOT NULL REFERENCES customers(id) | Kh�ch h�ng |
-| session\_id | uuid | REFERENCES chat\_sessions(id) | Phi�n chat |
-| message\_id | uuid | REFERENCES chat\_messages(id) | Tin nh?n g�y ra ticket |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
+| ticket\_no | bigint | GENERATED ALWAYS AS IDENTITY UNIQUE | Số hiệu ngắn để nhân viên nhắn lệnh, ví dụ NHAN 1042 |
+| customer\_id | uuid | NOT NULL REFERENCES customers(id) | Khách hàng |
+| session\_id | uuid | REFERENCES chat\_sessions(id) | Phiên chat |
+| message\_id | uuid | REFERENCES chat\_messages(id) | Tin nhắn gây ra ticket |
 | site\_id | uuid | REFERENCES sites(id) | Website |
-| project\_id | uuid | REFERENCES projects(id) | D? �n li�n quan |
-| question | text | NOT NULL | C�u h?i g?c c?a kh�ch |
-| summary | text |  | T�m t?t h?i tho?i cho nh�n vi�n |
-| customer\_snapshot | jsonb | NOT NULL DEFAULT '{}' | T�n, h? s? nhu c?u t?i th?i ?i?m t?o. KH�NG ch?a S?T/email d?ng r� |
-| reason | text | NOT NULL CHECK (reason IN ('no\_data','low\_score','timeout','llm\_error','customer\_request','sales\_ready')) | L� do t?o ticket |
-| priority | smallint | NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 3) | 1 = cao (lead n�ng), 2 = th??ng, 3 = th?p |
-| status | text | NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','notifying','sent','acknowledged','escalated','resolved','failed')) | Tr?ng th�i x? l� |
-| idempotency\_key | text | NOT NULL UNIQUE | Kh�a ch?ng t?o tr�ng (session + hash c�u h?i + khung th?i gian) |
-| assigned\_staff\_id | uuid | REFERENCES staff\_members(id) | Nh�n vi�n ?� nh?n |
-| attempts | int | NOT NULL DEFAULT 0 | S? l?n th? g?i |
-| next\_retry\_at | timestamptz |  | L?n th? g?i ti?p theo |
-| first\_notified\_at | timestamptz |  | L?n ??u g?i th�nh c�ng |
-| acknowledged\_at | timestamptz |  | Th?i ?i?m nh�n vi�n nh?n |
-| escalated\_at | timestamptz |  | Th?i ?i?m leo thang |
-| resolved\_at | timestamptz |  | Th?i ?i?m x? l� xong |
-| resolution\_note | text |  | Ghi ch� k?t qu? |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| project\_id | uuid | REFERENCES projects(id) | Dự án liên quan |
+| question | text | NOT NULL | Câu hỏi gốc của khách |
+| summary | text |  | Tóm tắt hội thoại cho nhân viên |
+| customer\_snapshot | jsonb | NOT NULL DEFAULT '{}' | Tên, hồ sơ nhu cầu tại thời điểm tạo. KHÔNG chứa SĐT/email dạng rõ |
+| reason | text | NOT NULL CHECK (reason IN ('no\_data','low\_score','timeout','llm\_error','customer\_request','sales\_ready')) | Lý do tạo ticket |
+| priority | smallint | NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 3) | 1 = cao (lead nóng), 2 = thường, 3 = thấp |
+| status | text | NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','notifying','sent','acknowledged','escalated','resolved','failed')) | Trạng thái xử lý |
+| idempotency\_key | text | NOT NULL UNIQUE | Khóa chống tạo trùng (session + hash câu hỏi + khung thời gian) |
+| assigned\_staff\_id | uuid | REFERENCES staff\_members(id) | Nhân viên đã nhận |
+| attempts | int | NOT NULL DEFAULT 0 | Số lần thử gửi |
+| next\_retry\_at | timestamptz |  | Lần thử gửi tiếp theo |
+| first\_notified\_at | timestamptz |  | Lần đầu gửi thành công |
+| acknowledged\_at | timestamptz |  | Thời điểm nhân viên nhận |
+| escalated\_at | timestamptz |  | Thời điểm leo thang |
+| resolved\_at | timestamptz |  | Thời điểm xử lý xong |
+| resolution\_note | text |  | Ghi chú kết quả |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-* Ch? m?c: idx\_tickets\_open ON handoff\_tickets (status, created\_at) WHERE status IN ('pending','notifying','sent','escalated')
-* Ch? m?c: idx\_tickets\_customer ON handoff\_tickets (customer\_id, created\_at DESC)
+* Chỉ mục: idx\_tickets\_open ON handoff\_tickets (status, created\_at) WHERE status IN ('pending','notifying','sent','escalated')
+* Chỉ mục: idx\_tickets\_customer ON handoff\_tickets (customer\_id, created\_at DESC)
 
-### 4.17. B?ng notification\_deliveries
+### 4.17. Bảng notification\_deliveries
 
-Nh?t k� t?ng l?n g?i th�ng b�o cho nh�n vi�n, theo t?ng k�nh (Messenger, email, Telegram).
+Nhật ký từng lần gửi thông báo cho nhân viên, theo từng kênh (Messenger, email, Telegram).
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Kh�a ch�nh |
+| id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
 | ticket\_id | uuid | NOT NULL REFERENCES handoff\_tickets(id) ON DELETE CASCADE | Ticket |
-| staff\_id | uuid | REFERENCES staff\_members(id) | Nh�n vi�n nh?n |
-| channel | text | NOT NULL CHECK (channel IN ('messenger','email','telegram')) | K�nh g?i |
-| status | text | NOT NULL CHECK (status IN ('queued','sent','failed')) | K?t qu? |
-| external\_msg\_id | text |  | M� tin nh?n (message\_id) do Meta tr? v? |
-| error\_code | text |  | M� l?i |
-| error\_message | text |  | M� t? l?i |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| staff\_id | uuid | REFERENCES staff\_members(id) | Nhân viên nhận |
+| channel | text | NOT NULL CHECK (channel IN ('messenger','email','telegram')) | Kênh gửi |
+| status | text | NOT NULL CHECK (status IN ('queued','sent','failed')) | Kết quả |
+| external\_msg\_id | text |  | Mã tin nhắn (message\_id) do Meta trả về |
+| error\_code | text |  | Mã lỗi |
+| error\_message | text |  | Mô tả lỗi |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* Ch? m?c: idx\_deliv\_ticket ON notification\_deliveries (ticket\_id)
+* Chỉ mục: idx\_deliv\_ticket ON notification\_deliveries (ticket\_id)
 
-### 4.18. B?ng meta\_page\_credentials
+### 4.18. Bảng meta\_page\_credentials
 
-Page access token c?a Facebook Page d�ng ?? g?i tin. Token m� h�a. Kh�ng d�ng refresh token xoay v�ng; thay v�o ?� c� job ki?m tra token c�n h?p l? ??nh k? v� c?nh b�o khi Meta tr? l?i token (m� 190).
+Page access token của Facebook Page dùng để gửi tin. Token mã hóa. Không dùng refresh token xoay vòng; thay vào đó có job kiểm tra token còn hợp lệ định kỳ và cảnh báo khi Meta trả lỗi token (mã 190).
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| page\_id | text | PRIMARY KEY | Id c?a Facebook Page |
-| app\_id | text | NOT NULL | Id ?ng d?ng Meta |
-| page\_access\_token\_enc | bytea | NOT NULL | Page access token m� h�a AES-GCM |
-| token\_kind | text | NOT NULL DEFAULT 'page' CHECK (token\_kind IN ('page','system\_user')) | Lo?i token: page ho?c system user (kh�ng h?t h?n) |
-| token\_expires\_at | timestamptz |  | H?n token n?u Meta tr? v? (NULL = kh�ng r�/kh�ng h?t h?n) |
-| status | text | NOT NULL DEFAULT 'active' CHECK (status IN ('active','invalid')) | invalid khi g?p l?i token (190); ch?n g?i v� ph�t c?nh b�o |
-| last\_validated\_at | timestamptz |  | L?n ki?m tra token th�nh c�ng g?n nh?t |
-| key\_version | smallint | NOT NULL DEFAULT 1 | Phi�n b?n kh�a m� h�a ?� d�ng |
-| updated\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m c?p nh?t (trigger t? set) |
+| page\_id | text | PRIMARY KEY | Id của Facebook Page |
+| app\_id | text | NOT NULL | Id ứng dụng Meta |
+| page\_access\_token\_enc | bytea | NOT NULL | Page access token mã hóa AES-GCM |
+| token\_kind | text | NOT NULL DEFAULT 'page' CHECK (token\_kind IN ('page','system\_user')) | Loại token: page hoặc system user (không hết hạn) |
+| token\_expires\_at | timestamptz |  | Hạn token nếu Meta trả về (NULL = không rõ/không hết hạn) |
+| status | text | NOT NULL DEFAULT 'active' CHECK (status IN ('active','invalid')) | invalid khi gặp lỗi token (190); chặn gửi và phát cảnh báo |
+| last\_validated\_at | timestamptz |  | Lần kiểm tra token thành công gần nhất |
+| key\_version | smallint | NOT NULL DEFAULT 1 | Phiên bản khóa mã hóa đã dùng |
+| updated\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm cập nhật (trigger tự set) |
 
-### 4.19. B?ng meta\_webhook\_events
+### 4.19. Bảng meta\_webhook\_events
 
-S? ki?n webhook nh?n t? Meta. D�ng ?? ch?ng x? l� l?p (replay) v� truy v?t. Ch? k� c?a Meta kh�ng c� d?u th?i gian n�n ch?ng ph�t l?i d?a v�o c?t event\_id.
+Sự kiện webhook nhận từ Meta. Dùng để chống xử lý lặp (replay) và truy vết. Chữ ký của Meta không có dấu thời gian nên chống phát lại dựa vào cột event\_id.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| event\_id | text | PRIMARY KEY | M� duy nh?t: message.mid v?i tin nh?n; hash c?a (sender, timestamp, payload) v?i postback |
+| event\_id | text | PRIMARY KEY | Mã duy nhất: message.mid với tin nhắn; hash của (sender, timestamp, payload) với postback |
 | event\_name | text |  | message | postback | other |
-| staff\_id | uuid | REFERENCES staff\_members(id) | Nh�n vi�n li�n quan (n?u x�c ??nh ???c) |
-| payload | jsonb | NOT NULL | N?i dung s? ki?n (?� che n?i dung ngo�i l?nh n?u ng??i g?i kh�ng ph?i nh�n vi�n) |
-| processed | boolean | NOT NULL DEFAULT false | ?� x? l� |
-| received\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m nh?n |
+| staff\_id | uuid | REFERENCES staff\_members(id) | Nhân viên liên quan (nếu xác định được) |
+| payload | jsonb | NOT NULL | Nội dung sự kiện (đã che nội dung ngoài lệnh nếu người gửi không phải nhân viên) |
+| processed | boolean | NOT NULL DEFAULT false | Đã xử lý |
+| received\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm nhận |
 
-* Ch? m?c: idx\_mevents\_time ON meta\_webhook\_events (received\_at)
+* Chỉ mục: idx\_mevents\_time ON meta\_webhook\_events (received\_at)
 
-## Nh�m F. V?n h�nh v� ki?m to�n
+## Nhóm F. Vận hành và kiểm toán
 
-### 4.20. B?ng outbox\_events
+### 4.20. Bảng outbox\_events
 
-H�ng ??i s? ki?n theo m?u Outbox: ghi c�ng transaction v?i d? li?u nghi?p v?, worker l?y ra x? l� b?ng FOR UPDATE SKIP LOCKED. D�ng cho d?ng l?i chunk, embedding, g?i Messenger, leo thang.
+Hàng đợi sự kiện theo mẫu Outbox: ghi cùng transaction với dữ liệu nghiệp vụ, worker lấy ra xử lý bằng FOR UPDATE SKIP LOCKED. Dùng cho dựng lại chunk, embedding, gửi Messenger, leo thang.
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | bigserial | PRIMARY KEY | Kh�a ch�nh t?ng d?n |
+| id | bigserial | PRIMARY KEY | Khóa chính tăng dần |
 | event\_type | text | NOT NULL | chunk.rebuild | embed.chunk | handoff.notify | handoff.escalate | session.summarize |
-| aggregate\_type | text | NOT NULL | Lo?i ??i t??ng (t�n b?ng) |
-| aggregate\_id | uuid |  | Id ??i t??ng |
-| payload | jsonb | NOT NULL DEFAULT '{}' | D? li?u k�m theo |
-| status | text | NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','failed','dead')) | Tr?ng th�i x? l� |
-| attempts | int | NOT NULL DEFAULT 0 | S? l?n ?� th? |
-| max\_attempts | int | NOT NULL DEFAULT 8 | S? l?n th? t?i ?a tr??c khi chuy?n dead |
-| next\_attempt\_at | timestamptz | NOT NULL DEFAULT now() | L?n th? ti?p theo (backoff) |
-| locked\_at | timestamptz |  | Worker kh�a l�c n�o |
-| last\_error | text |  | L?i g?n nh?t |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
-| processed\_at | timestamptz |  | Ho�n th�nh l�c |
+| aggregate\_type | text | NOT NULL | Loại đối tượng (tên bảng) |
+| aggregate\_id | uuid |  | Id đối tượng |
+| payload | jsonb | NOT NULL DEFAULT '{}' | Dữ liệu kèm theo |
+| status | text | NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','failed','dead')) | Trạng thái xử lý |
+| attempts | int | NOT NULL DEFAULT 0 | Số lần đã thử |
+| max\_attempts | int | NOT NULL DEFAULT 8 | Số lần thử tối đa trước khi chuyển dead |
+| next\_attempt\_at | timestamptz | NOT NULL DEFAULT now() | Lần thử tiếp theo (backoff) |
+| locked\_at | timestamptz |  | Worker khóa lúc nào |
+| last\_error | text |  | Lỗi gần nhất |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
+| processed\_at | timestamptz |  | Hoàn thành lúc |
 
-* Ch? m?c: idx\_outbox\_pending ON outbox\_events (next\_attempt\_at) WHERE status IN ('pending','failed')
-* Ch? m?c: idx\_outbox\_agg ON outbox\_events (aggregate\_type, aggregate\_id)
+* Chỉ mục: idx\_outbox\_pending ON outbox\_events (next\_attempt\_at) WHERE status IN ('pending','failed')
+* Chỉ mục: idx\_outbox\_agg ON outbox\_events (aggregate\_type, aggregate\_id)
 
-### 4.21. B?ng audit\_logs
+### 4.21. Bảng audit\_logs
 
-Nh?t k� truy c?p v� thay ??i d? li?u nh?y c?m (xem S?T kh�ch, xu?t d? li?u, ??i c?u h�nh, x�a d? li?u).
+Nhật ký truy cập và thay đổi dữ liệu nhạy cảm (xem SĐT khách, xuất dữ liệu, đổi cấu hình, xóa dữ liệu).
 
-| **C?t** | **Ki?u** | **R�ng bu?c / m?c ??nh** | **� ngh?a** |
+| **Cột** | **Kiểu** | **Ràng buộc / mặc định** | **Ý nghĩa** |
 | --- | --- | --- | --- |
-| id | bigserial | PRIMARY KEY | Kh�a ch�nh |
+| id | bigserial | PRIMARY KEY | Khóa chính |
 | actor\_type | text | NOT NULL | staff | admin | system |
-| actor\_id | text |  | Id ng??i/th�nh ph?n th?c hi?n |
-| action | text | NOT NULL | H�nh ??ng: view\_phone, export, delete\_customer, update\_site... |
-| entity | text |  | Lo?i ??i t??ng |
-| entity\_id | text |  | Id ??i t??ng |
-| ip | inet |  | ??a ch? IP |
-| meta | jsonb | NOT NULL DEFAULT '{}' | Chi ti?t |
-| created\_at | timestamptz | NOT NULL DEFAULT now() | Th?i ?i?m t?o |
+| actor\_id | text |  | Id người/thành phần thực hiện |
+| action | text | NOT NULL | Hành động: view\_phone, export, delete\_customer, update\_site... |
+| entity | text |  | Loại đối tượng |
+| entity\_id | text |  | Id đối tượng |
+| ip | inet |  | Địa chỉ IP |
+| meta | jsonb | NOT NULL DEFAULT '{}' | Chi tiết |
+| created\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm tạo |
 
-* Ch? m?c: idx\_audit\_time ON audit\_logs (created\_at)
-* Ch? m?c: idx\_audit\_entity ON audit\_logs (entity, entity\_id)
+* Chỉ mục: idx\_audit\_time ON audit\_logs (created\_at)
+* Chỉ mục: idx\_audit\_entity ON audit\_logs (entity, entity\_id)
 
-# 5. Kho tri th?c AI (knowledge\_chunks)
+# 5. Kho tri thức AI (knowledge\_chunks)
 
-## 5.1 C�ch sinh chunk t? t?ng ngu?n
+## 5.1 Cách sinh chunk từ từng nguồn
 
-| **Ngu?n** | **N?i dung chunk (v� d?)** | **Metadata d�ng ?? l?c** | **Khi n�o d?ng l?i** |
+| **Nguồn** | **Nội dung chunk (ví dụ)** | **Metadata dùng để lọc** | **Khi nào dựng lại** |
 | --- | --- | --- | --- |
-| projects | D? �n Sunrise Riverside do C�ng ty ABC ph�t tri?n, lo?i h�nh chung c?, t?i qu?n X, th�nh ph? Y. B�n giao d? ki?n qu� 4/2027. ?i?m n?i b?t: ... | {"type":"project"} | Khi projects ??i |
-| buildings | T�a A1 c?a d? �n Sunrise Riverside c� 35 t?ng. ... | {"building":"A1"} | Khi buildings ??i |
-| units | C?n A1-1205, t�a A1, t?ng 12, 2 ph�ng ng?, 2 ph�ng t?m, di?n t�ch th�ng th?y 68 m2, h??ng ?�ng Nam, view s�ng. Gi� 3,2 t? ??ng. Tr?ng th�i: c�n tr?ng. | {"bedrooms":2,"price":3200000000,"status":"available"} | Khi c?n ??i gi�, tr?ng th�i ho?c thu?c t�nh |
-| amenities | Ti?n �ch n?i khu: H? b?i v� c?c t?ng 5, m? c?a 6h-21h. ... | {"category":"th? thao","internal":true} | Khi amenities ??i |
-| sales\_policies | Ch�nh s�ch thanh to�n: ??t ch? 50 tri?u, ??t 1 thanh to�n 20%... Hi?u l?c ??n 31/03/2027. | {"policy\_type":"payment","valid\_to":"2027-03-31"} | Khi ch�nh s�ch ??i ho?c h?t h?n |
-| faqs | H?i: D? �n c� cho vay ng�n h�ng kh�ng? ?�p: ... | {"type":"faq"} | Khi faq ??i |
-| project\_documents | ?o?n v?n b?n c?t t? t�i li?u, 500-800 token, ch?ng l?n 80 token, k�m t�n t�i li?u v� s? trang | {"doc\_type":"legal","page":3} | Khi t?i t�i li?u m?i ho?c ??i phi�n b?n |
+| projects | Dự án Sunrise Riverside do Công ty ABC phát triển, loại hình chung cư, tại quận X, thành phố Y. Bàn giao dự kiến quý 4/2027. Điểm nổi bật: ... | {"type":"project"} | Khi projects đổi |
+| buildings | Tòa A1 của dự án Sunrise Riverside có 35 tầng. ... | {"building":"A1"} | Khi buildings đổi |
+| units | Căn A1-1205, tòa A1, tầng 12, 2 phòng ngủ, 2 phòng tắm, diện tích thông thủy 68 m2, hướng Đông Nam, view sông. Giá 3,2 tỷ đồng. Trạng thái: còn trống. | {"bedrooms":2,"price":3200000000,"status":"available"} | Khi căn đổi giá, trạng thái hoặc thuộc tính |
+| amenities | Tiện ích nội khu: Hồ bơi vô cực tầng 5, mở cửa 6h-21h. ... | {"category":"thể thao","internal":true} | Khi amenities đổi |
+| sales\_policies | Chính sách thanh toán: đặt chỗ 50 triệu, đợt 1 thanh toán 20%... Hiệu lực đến 31/03/2027. | {"policy\_type":"payment","valid\_to":"2027-03-31"} | Khi chính sách đổi hoặc hết hạn |
+| faqs | Hỏi: Dự án có cho vay ngân hàng không? Đáp: ... | {"type":"faq"} | Khi faq đổi |
+| project\_documents | Đoạn văn bản cắt từ tài liệu, 500-800 token, chồng lấn 80 token, kèm tên tài liệu và số trang | {"doc\_type":"legal","page":3} | Khi tải tài liệu mới hoặc đổi phiên bản |
 
 |  |
 | --- |
-| Chunk c?a units v?n ???c t?o ?? AI hi?u � kh�ch ("c?n view s�ng t?ng cao"), nh?ng **gi� v� tr?ng th�i trong c�u tr? l?i lu�n ???c l?y l?i t? b?ng `units` qua `search\_units()`** ?? b?o ??m m?i nh?t. N?u hai ngu?n kh�c nhau th� b?ng units th?ng. |
+| Chunk của units vẫn được tạo để AI hiểu ý khách ("căn view sông tầng cao"), nhưng **giá và trạng thái trong câu trả lời luôn được lấy lại từ bảng `units` qua `search\_units()`** để bảo đảm mới nhất. Nếu hai nguồn khác nhau thì bảng units thắng. |
 
-## 5.2 Quy tr�nh ??ng b?
+## 5.2 Quy trình đồng bộ
 
-1. Nh�n vi�n c?p nh?t d? li?u (import Excel ho?c c�ng c? qu?n tr?). Trigger trg\_enqueue\_chunk\_rebuild ghi s? ki?n chunk.rebuild v�o outbox\_events trong c�ng transaction.
-2. Worker l?y s? ki?n (FOR UPDATE SKIP LOCKED), gom c�c s? ki?n c�ng project trong 10 gi�y ?? tr�nh l�m l?i nhi?u l?n khi import h�ng lo?t.
-3. Worker d?ng l?i v?n b?n chunk t? d? li?u g?c theo m?u ? m?c 5.1, t�nh SHA-256.
-4. N?u hash tr�ng chunk c? th� b? qua. N?u kh�c th� c?p nh?t content, ??t embedding\_status = pending, ghi s? ki?n embed.chunk.
-5. Worker g?i API embedding theo l� (t?i ?a 50 chunk/l?n), ghi embedding, embedding\_model, ??t done. L?i th� retry theo backoff, qu� s? l?n th� failed v� c?nh b�o.
-6. B?n ghi ngu?n b? x�a ho?c is\_active = false th� chunk t??ng ?ng ???c ??t is\_active = false (kh�ng x�a v?t l� ngay ?? truy v?t).
+1. Nhân viên cập nhật dữ liệu (import Excel hoặc công cụ quản trị). Trigger trg\_enqueue\_chunk\_rebuild ghi sự kiện chunk.rebuild vào outbox\_events trong cùng transaction.
+2. Worker lấy sự kiện (FOR UPDATE SKIP LOCKED), gom các sự kiện cùng project trong 10 giây để tránh làm lại nhiều lần khi import hàng loạt.
+3. Worker dựng lại văn bản chunk từ dữ liệu gốc theo mẫu ở mục 5.1, tính SHA-256.
+4. Nếu hash trùng chunk cũ thì bỏ qua. Nếu khác thì cập nhật content, đặt embedding\_status = pending, ghi sự kiện embed.chunk.
+5. Worker gọi API embedding theo lô (tối đa 50 chunk/lần), ghi embedding, embedding\_model, đặt done. Lỗi thì retry theo backoff, quá số lần thì failed và cảnh báo.
+6. Bản ghi nguồn bị xóa hoặc is\_active = false thì chunk tương ứng được đặt is\_active = false (không xóa vật lý ngay để truy vết).
 
-## 5.3 Th�ng s? tra c?u ?? xu?t
+## 5.3 Thông số tra cứu đề xuất
 
-| **Th�ng s?** | **Gi� tr? kh?i ?i?m** | **Gi?i th�ch** |
+| **Thông số** | **Giá trị khởi điểm** | **Giải thích** |
 | --- | --- | --- |
-| S? chi?u vector | 768 | C?u h�nh ??u ra c?a model embedding. N?u ??i model/chi?u th� ph?i t?o c?t m?i v� embed l?i to�n b? |
-| S? chunk ??a v�o prompt | 5 ??n 8 | ?? ng? c?nh m� kh�ng l�m ch?m LLM |
-| Ng??ng similarity t?i thi?u | 0,55 (c?n hi?u ch?nh) | D??i ng??ng v� kh�ng c� k?t qu? t? tool th� b? qua LLM, chuy?n th?ng CSKH. Hi?u ch?nh b?ng b? 200 c�u ki?m th? |
-| H?ng s? RRF | 60 | Gi� tr? th�ng d?ng, �t c?n ch?nh |
-| S? ?ng vi�n m?i nh�nh | 20 | Vector 20 v� full-text 20 r?i h?p nh?t l?y top N |
-| HNSW | m = 16, ef\_construction = 64 | ?i?m c�n b?ng t?c ?? v� ?? ch�nh x�c. T?ng hnsw.ef\_search khi c?n ?? ch�nh x�c cao h?n |
+| Số chiều vector | 768 | Cấu hình đầu ra của model embedding. Nếu đổi model/chiều thì phải tạo cột mới và embed lại toàn bộ |
+| Số chunk đưa vào prompt | 5 đến 8 | Đủ ngữ cảnh mà không làm chậm LLM |
+| Ngưỡng similarity tối thiểu | 0,55 (cần hiệu chỉnh) | Dưới ngưỡng và không có kết quả từ tool thì bỏ qua LLM, chuyển thẳng CSKH. Hiệu chỉnh bằng bộ 200 câu kiểm thử |
+| Hằng số RRF | 60 | Giá trị thông dụng, ít cần chỉnh |
+| Số ứng viên mỗi nhánh | 20 | Vector 20 và full-text 20 rồi hợp nhất lấy top N |
+| HNSW | m = 16, ef\_construction = 64 | Điểm cân bằng tốc độ và độ chính xác. Tăng hnsw.ef\_search khi cần độ chính xác cao hơn |
 
 |  |
 | --- |
-| **L?c theo d? �n v� ch? m?c HNSW:** khi l?c project\_id r?i m?i t�m vector, pgvector c� th? tr? �t k?t qu? h?n mong mu?n. Khuy?n ngh? d�ng pgvector 0.8 tr? l�n v� b?t SET hnsw.iterative\_scan = relaxed\_order. N?u s? d? �n l?n, t�ch partition theo project\_id. |
+| **Lọc theo dự án và chỉ mục HNSW:** khi lọc project\_id rồi mới tìm vector, pgvector có thể trả ít kết quả hơn mong muốn. Khuyến nghị dùng pgvector 0.8 trở lên và bật SET hnsw.iterative\_scan = relaxed\_order. Nếu số dự án lớn, tách partition theo project\_id. |
 
-# 6. H�m, trigger v� view
+# 6. Hàm, trigger và view
 
-T?t c? ?o?n SQL d??i ?�y n?m trong schema.sql v� ?� ???c ch?y th? tr�n PostgreSQL 16 v?i pgvector.
+Tất cả đoạn SQL dưới đây nằm trong schema.sql và đã được chạy thử trên PostgreSQL 16 với pgvector.
 
-## 6.1 H�m n?n t?ng
+## 6.1 Hàm nền tảng
 
-immutable\_unaccent l� l?p b?c ?? b? d?u d�ng ???c trong c?t sinh t? ??ng. L?u � ?�y l� ?i?u ch?nh so v?i b?n ph�c th?o tr??c: h�m unaccent() g?c kh�ng ???c ph�p d�ng tr?c ti?p trong c?t GENERATED.
+immutable\_unaccent là lớp bọc để bỏ dấu dùng được trong cột sinh tự động. Lưu ý đây là điều chỉnh so với bản phác thảo trước: hàm unaccent() gốc không được phép dùng trực tiếp trong cột GENERATED.
 
--- B?c unaccent th�nh IMMUTABLE ?? d�ng ???c trong c?t GENERATED v� index
+-- Bọc unaccent thành IMMUTABLE để dùng được trong cột GENERATED và index
 
 CREATE OR REPLACE FUNCTION immutable\_unaccent(text) RETURNS text
 
@@ -680,7 +680,7 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS
 
 $$ SELECT public.unaccent('public.unaccent'::regdictionary, $1) $$;
 
--- T? c?p nh?t updated\_at
+-- Tự cập nhật updated\_at
 
 CREATE OR REPLACE FUNCTION set\_updated\_at() RETURNS trigger
 
@@ -694,9 +694,9 @@ RETURN NEW;
 
 END $$;
 
-## 6.2 Trigger ??ng b? kho tri th?c
+## 6.2 Trigger đồng bộ kho tri thức
 
--- Khi d? li?u d? �n ??i, ghi s? ki?n ?? worker d?ng l?i knowledge\_chunks
+-- Khi dữ liệu dự án đổi, ghi sự kiện để worker dựng lại knowledge\_chunks
 
 CREATE OR REPLACE FUNCTION trg\_enqueue\_chunk\_rebuild() RETURNS trigger
 
@@ -722,13 +722,13 @@ RETURN NULL;
 
 END $$;
 
-Trigger ???c g?n v�o c�c b?ng: projects, buildings, units, amenities, sales\_policies, faqs, project\_documents. C�c b?ng c� c?t updated\_at ???c g?n th�m trigger set\_updated\_at.
+Trigger được gắn vào các bảng: projects, buildings, units, amenities, sales\_policies, faqs, project\_documents. Các bảng có cột updated\_at được gắn thêm trigger set\_updated\_at.
 
-## 6.3 H�m search\_units (tool cho AI)
+## 6.3 Hàm search\_units (tool cho AI)
 
-AI kh�ng t? sinh SQL. Khi kh�ch h?i "c?n 2 ph�ng ng? d??i 3,5 t? h??ng ?�ng Nam", backend g?i h�m n�y v?i tham s? ?� ki?m tra ki?u. H�m ch? tr? c?n available, t?i ?a 10 d�ng.
+AI không tự sinh SQL. Khi khách hỏi "căn 2 phòng ngủ dưới 3,5 tỷ hướng Đông Nam", backend gọi hàm này với tham số đã kiểm tra kiểu. Hàm chỉ trả căn available, tối đa 10 dòng.
 
--- Tool tra c?u c?n: AI g?i h�m n�y, KH�NG t? vi?t SQL
+-- Tool tra cứu căn: AI gọi hàm này, KHÔNG tự viết SQL
 
 CREATE OR REPLACE FUNCTION search\_units(
 
@@ -798,11 +798,11 @@ LIMIT LEAST(COALESCE(p\_limit, 5), 10)
 
 $$;
 
-## 6.4 H�m hybrid\_search (tra c?u v?n b?n)
+## 6.4 Hàm hybrid\_search (tra cứu văn bản)
 
-Tr? v? c? similarity (?? gi?ng vector, thang 0-1, d�ng ?? so ng??ng) v� score (?i?m RRF, d�ng ?? x?p h?ng).
+Trả về cả similarity (độ giống vector, thang 0-1, dùng để so ngưỡng) và score (điểm RRF, dùng để xếp hạng).
 
--- Tra c?u lai: vector + full-text, h?p nh?t b?ng Reciprocal Rank Fusion
+-- Tra cứu lai: vector + full-text, hợp nhất bằng Reciprocal Rank Fusion
 
 CREATE OR REPLACE FUNCTION hybrid\_search(
 
@@ -882,7 +882,7 @@ $$;
 
 ## 6.5 View
 
--- C?n c�n b�n (AI ch? n�n ??c view n�y khi g?i �)
+-- Căn còn bán (AI chỉ nên đọc view này khi gợi ý)
 
 CREATE OR REPLACE VIEW v\_units\_available AS
 
@@ -892,7 +892,7 @@ FROM units u LEFT JOIN buildings b ON b.id = u.building\_id
 
 WHERE u.status = 'available';
 
--- C�u h?i AI ch?a tr? l?i ???c: ngu?n ?? b? sung FAQ
+-- Câu hỏi AI chưa trả lời được: nguồn để bổ sung FAQ
 
 CREATE OR REPLACE VIEW v\_unanswered\_questions AS
 
@@ -902,7 +902,7 @@ FROM handoff\_tickets t
 
 WHERE t.reason IN ('no\_data', 'low\_score');
 
--- T?ng quan lead cho BI/b�o c�o: KH�NG ch?a S?T/email
+-- Tổng quan lead cho BI/báo cáo: KHÔNG chứa SĐT/email
 
 CREATE OR REPLACE VIEW v\_lead\_overview AS
 
@@ -916,39 +916,39 @@ FROM customers c
 
 WHERE c.anonymized\_at IS NULL;
 
-# 7. B?o m?t d? li?u
+# 7. Bảo mật dữ liệu
 
-## 7.1 Ph�n lo?i d? li?u
+## 7.1 Phân loại dữ liệu
 
-| **M?c** | **D? li?u** | **Bi?n ph�p** |
+| **Mức** | **Dữ liệu** | **Biện pháp** |
 | --- | --- | --- |
-| C�ng khai | Th�ng tin d? �n, ti?n �ch, gi� ni�m y?t | Quy?n ??c r?ng cho d?ch v? chat |
-| N?i b? | C?u h�nh site, prompt, l?ch tr?c, log k? thu?t | Ch? d?ch v? n?i b? v� qu?n tr? |
-| B?o m?t | H? t�n, S?T, email, h? s? nhu c?u, n?i dung chat | M� h�a c?t S?T/email, ph�n quy?n theo vai tr�, audit khi xem |
-| Tuy?t m?t | Page access token Facebook, kh�a m� h�a, kh�a k� JWT, App Secret | M� h�a, l?u trong Vault/KMS, role chat kh�ng c� quy?n ??c |
+| Công khai | Thông tin dự án, tiện ích, giá niêm yết | Quyền đọc rộng cho dịch vụ chat |
+| Nội bộ | Cấu hình site, prompt, lịch trực, log kỹ thuật | Chỉ dịch vụ nội bộ và quản trị |
+| Bảo mật | Họ tên, SĐT, email, hồ sơ nhu cầu, nội dung chat | Mã hóa cột SĐT/email, phân quyền theo vai trò, audit khi xem |
+| Tuyệt mật | Page access token Facebook, khóa mã hóa, khóa ký JWT, App Secret | Mã hóa, lưu trong Vault/KMS, role chat không có quyền đọc |
 
-## 7.2 M� h�a c?t S?T v� email
+## 7.2 Mã hóa cột SĐT và email
 
-* **Thu?t to�n:** AES-256-GCM t?i t?ng ?ng d?ng. ??nh d?ng l?u: [1 byte phi�n b?n kh�a][12 byte nonce][b?n m�][16 byte tag].
-* **Kh�a:** kh�a d? li?u (DEK) ???c b?c b?i kh�a ch�nh (KEK) l?u trong Vault ho?c KMS. Xoay kh�a b?ng c�ch t?ng phi�n b?n v� m� h�a l?i d?n b?ng job n?n.
-* **T�m ki?m kh�ng c?n gi?i m�:** phone\_hash = HMAC-SHA256(pepper, s? ?i?n tho?i E.164). Pepper l� b� m?t ri�ng, l?u ngo�i c? s? d? li?u. Nh? v?y ch?ng tr�ng kh�ch v� t�m kh�ch theo S?T m� DBA c?ng kh�ng ??c ???c s? th?t.
-* **Chu?n h�a tr??c khi b?m:** S?T v? d?ng +84..., email v? ch? th??ng v� b? kho?ng tr?ng.
-* **Hi?n th?:** giao di?n v� b�o c�o ch? d�ng phone\_last4. Gi?i m� S?T ch? x?y ra khi t?o th�ng b�o cho nh�n vi�n v� ???c ghi v�o audit\_logs.
-* **Kh�ng ??a S?T/email v�o prompt g?i LLM.** H? t�n v� h? s? nhu c?u th� ???c.
+* **Thuật toán:** AES-256-GCM tại tầng ứng dụng. Định dạng lưu: [1 byte phiên bản khóa][12 byte nonce][bản mã][16 byte tag].
+* **Khóa:** khóa dữ liệu (DEK) được bọc bởi khóa chính (KEK) lưu trong Vault hoặc KMS. Xoay khóa bằng cách tăng phiên bản và mã hóa lại dần bằng job nền.
+* **Tìm kiếm không cần giải mã:** phone\_hash = HMAC-SHA256(pepper, số điện thoại E.164). Pepper là bí mật riêng, lưu ngoài cơ sở dữ liệu. Nhờ vậy chống trùng khách và tìm khách theo SĐT mà DBA cũng không đọc được số thật.
+* **Chuẩn hóa trước khi băm:** SĐT về dạng +84..., email về chữ thường và bỏ khoảng trắng.
+* **Hiển thị:** giao diện và báo cáo chỉ dùng phone\_last4. Giải mã SĐT chỉ xảy ra khi tạo thông báo cho nhân viên và được ghi vào audit\_logs.
+* **Không đưa SĐT/email vào prompt gửi LLM.** Họ tên và hồ sơ nhu cầu thì được.
 
-## 7.3 Ph�n quy?n theo role
+## 7.3 Phân quyền theo role
 
-| **Role** | **D�ng b?i** | **Quy?n** |
+| **Role** | **Dùng bởi** | **Quyền** |
 | --- | --- | --- |
-| app\_chat | D?ch v? API chat | ??c d? li?u d? �n v� knowledge\_chunks. Ghi customers, chat\_\*, handoff\_tickets, outbox\_events. KH�NG ??c meta\_page\_credentials, audit\_logs |
-| app\_worker | Worker n?n | ??c/ghi outbox\_events, knowledge\_chunks, notification\_deliveries, meta\_\*. ??c customers ?? gi?i m� S?T khi g?i th�ng b�o |
-| app\_admin | C�ng c? import/qu?n tr? | Ghi nh�m B, sites, ai\_prompts, staff\_\*. Kh�ng ??c n?i dung chat |
-| app\_report | BI, b�o c�o | Ch? SELECT tr�n view ?� che PII (v\_lead\_overview, v\_unanswered\_questions) |
-| dba | Qu?n tr? CSDL | To�n quy?n, truy c?p qua bastion/VPN, m?i phi�n ???c ghi log |
+| app\_chat | Dịch vụ API chat | Đọc dữ liệu dự án và knowledge\_chunks. Ghi customers, chat\_\*, handoff\_tickets, outbox\_events. KHÔNG đọc meta\_page\_credentials, audit\_logs |
+| app\_worker | Worker nền | Đọc/ghi outbox\_events, knowledge\_chunks, notification\_deliveries, meta\_\*. Đọc customers để giải mã SĐT khi gửi thông báo |
+| app\_admin | Công cụ import/quản trị | Ghi nhóm B, sites, ai\_prompts, staff\_\*. Không đọc nội dung chat |
+| app\_report | BI, báo cáo | Chỉ SELECT trên view đã che PII (v\_lead\_overview, v\_unanswered\_questions) |
+| dba | Quản trị CSDL | Toàn quyền, truy cập qua bastion/VPN, mọi phiên được ghi log |
 
-## 7.4 Row-Level Security (t�y ch?n nhi?u website)
+## 7.4 Row-Level Security (tùy chọn nhiều website)
 
-Khi c� nhi?u website ??c l?p, b?t RLS ?? m?t site kh�ng ??c ???c kh�ch c?a site kh�c, k? c? khi code c� l?i:
+Khi có nhiều website độc lập, bật RLS để một site không đọc được khách của site khác, kể cả khi code có lỗi:
 
 ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
 
@@ -956,81 +956,81 @@ CREATE POLICY site\_isolation ON customers
 
 USING (site\_id = current\_setting('app.site\_id')::uuid);
 
--- M?i request: SET LOCAL app.site\_id = '<uuid c?a site>';
+-- Mỗi request: SET LOCAL app.site\_id = '<uuid của site>';
 
-## 7.5 Th?i h?n l?u tr? (?? xu?t, c?n ph�p ch? x�c nh?n)
+## 7.5 Thời hạn lưu trữ (đề xuất, cần pháp chế xác nhận)
 
-| **D? li?u** | **Th?i h?n** | **C�ch x? l� khi h?t h?n** |
+| **Dữ liệu** | **Thời hạn** | **Cách xử lý khi hết hạn** |
 | --- | --- | --- |
-| chat\_messages, chat\_sessions | 24 th�ng k? t? ho?t ??ng cu?i | X�a ho?c ?n danh |
-| customers | 24 th�ng kh�ng ph�t sinh ho?t ??ng | ?n danh h�a: x�a phone\_enc, email\_enc, hash; gi? th?ng k� |
-| handoff\_tickets, notification\_deliveries | 24 th�ng | ?n danh h�a |
-| meta\_webhook\_events | 90 ng�y | X�a |
-| outbox\_events (done) | 30 ng�y | X�a |
-| audit\_logs | 24 th�ng | L?u tr? l?nh r?i x�a |
+| chat\_messages, chat\_sessions | 24 tháng kể từ hoạt động cuối | Xóa hoặc ẩn danh |
+| customers | 24 tháng không phát sinh hoạt động | Ẩn danh hóa: xóa phone\_enc, email\_enc, hash; giữ thống kê |
+| handoff\_tickets, notification\_deliveries | 24 tháng | Ẩn danh hóa |
+| meta\_webhook\_events | 90 ngày | Xóa |
+| outbox\_events (done) | 30 ngày | Xóa |
+| audit\_logs | 24 tháng | Lưu trữ lạnh rồi xóa |
 
-**Quy?n c?a ch? th? d? li?u:** khi kh�ch y�u c?u x�a, h? th?ng ??t anonymized\_at, x�a c�c c?t \*\_enc, \*\_hash, full\_name v� thay n?i dung chat b?ng b?n ?� ?n danh. Quy tr�nh n�y ghi v�o audit\_logs. Ngh? ??nh 13/2023/N?-CP y�u c?u c� c? ch? n�y, b?n n�n trao ??i th�m v?i lu?t s? v? th?i h?n c? th?.
+**Quyền của chủ thể dữ liệu:** khi khách yêu cầu xóa, hệ thống đặt anonymized\_at, xóa các cột \*\_enc, \*\_hash, full\_name và thay nội dung chat bằng bản đã ẩn danh. Quy trình này ghi vào audit\_logs. Nghị định 13/2023/NĐ-CP yêu cầu có cơ chế này, bạn nên trao đổi thêm với luật sư về thời hạn cụ thể.
 
-# 8. Hi?u n?ng v� v?n h�nh
+# 8. Hiệu năng và vận hành
 
-## 8.1 ??c t�nh dung l??ng
+## 8.1 Ước tính dung lượng
 
-| **B?ng** | **Gi? ??nh** | **??c t�nh** |
+| **Bảng** | **Giả định** | **Ước tính** |
 | --- | --- | --- |
-| knowledge\_chunks | 50.000 chunk, m?i vector 768 chi?u ? 3 KB, ch? m?c HNSW c? 1-2 l?n d? li?u vector | Kho?ng 0,3 ??n 0,6 GB cho vector v� ch? m?c |
-| chat\_messages | 1 tri?u tin, trung b�nh 2 KB (k�m metadata) | Kho?ng 2 GB |
-| audit\_logs, outbox\_events | T?ng ??u, c� d?n d?p ??nh k? | D??i 1 GB |
+| knowledge\_chunks | 50.000 chunk, mỗi vector 768 chiều ≈ 3 KB, chỉ mục HNSW cỡ 1-2 lần dữ liệu vector | Khoảng 0,3 đến 0,6 GB cho vector và chỉ mục |
+| chat\_messages | 1 triệu tin, trung bình 2 KB (kèm metadata) | Khoảng 2 GB |
+| audit\_logs, outbox\_events | Tăng đều, có dọn dẹp định kỳ | Dưới 1 GB |
 
-*?�y l� ??c t�nh th� ?? ch?n ? ??a ban ??u (?? xu?t 100 GB SSD cho MVP). H�y ?o l?i sau 2 tu?n ch?y th?t.*
+*Đây là ước tính thô để chọn ổ đĩa ban đầu (đề xuất 100 GB SSD cho MVP). Hãy đo lại sau 2 tuần chạy thật.*
 
-## 8.2 Ch? m?c v� truy v?n
+## 8.2 Chỉ mục và truy vấn
 
-* Hai truy v?n n�ng nh?t l� hybrid\_search v� search\_units. M?c ti�u m?i truy v?n d??i 100 ms khi b?ng c� 50.000 chunk v� 5.000 c?n.
-* D�ng EXPLAIN (ANALYZE, BUFFERS) ki?m tra khi tri?n khai, v� b?t pg\_stat\_statements ?? theo d�i truy v?n ch?m.
-* D�ng PgBouncer (transaction pooling) khi s? k?t n?i v??t 50.
-* Index ri�ng cho t?ng truy v?n l?c theo tr?ng th�i (partial index) ?? index nh? v� nhanh.
+* Hai truy vấn nóng nhất là hybrid\_search và search\_units. Mục tiêu mỗi truy vấn dưới 100 ms khi bảng có 50.000 chunk và 5.000 căn.
+* Dùng EXPLAIN (ANALYZE, BUFFERS) kiểm tra khi triển khai, và bật pg\_stat\_statements để theo dõi truy vấn chậm.
+* Dùng PgBouncer (transaction pooling) khi số kết nối vượt 50.
+* Index riêng cho từng truy vấn lọc theo trạng thái (partial index) để index nhỏ và nhanh.
 
-## 8.3 C?u h�nh khuy?n ngh? cho MVP
+## 8.3 Cấu hình khuyến nghị cho MVP
 
-| **Tham s?** | **G?i �** | **L� do** |
+| **Tham số** | **Gợi ý** | **Lý do** |
 | --- | --- | --- |
-| shared\_buffers | 25% RAM | M?c ??nh t?t cho m�y ri�ng |
-| effective\_cache\_size | 60-70% RAM | Gi�p planner ch?n index |
-| work\_mem | 16-32 MB | Cho s?p x?p trong hybrid\_search |
-| maintenance\_work\_mem | 1-2 GB | T?ng t?c d?ng ch? m?c HNSW |
-| hnsw.ef\_search | 40 (t?ng l�n 100 n?u thi?u k?t qu?) | C�n b?ng t?c ?? v� ?? ph? |
-| autovacuum | B?t, ng??ng th?p cho outbox\_events | B?ng c?p nh?t li�n t?c c?n vacuum th??ng xuy�n |
+| shared\_buffers | 25% RAM | Mặc định tốt cho máy riêng |
+| effective\_cache\_size | 60-70% RAM | Giúp planner chọn index |
+| work\_mem | 16-32 MB | Cho sắp xếp trong hybrid\_search |
+| maintenance\_work\_mem | 1-2 GB | Tăng tốc dựng chỉ mục HNSW |
+| hnsw.ef\_search | 40 (tăng lên 100 nếu thiếu kết quả) | Cân bằng tốc độ và độ phủ |
+| autovacuum | Bật, ngưỡng thấp cho outbox\_events | Bảng cập nhật liên tục cần vacuum thường xuyên |
 
-## 8.4 Sao l?u v� kh�i ph?c
+## 8.4 Sao lưu và khôi phục
 
-* Sao l?u li�n t?c WAL archiving (pgBackRest ho?c WAL-G) ?? kh�i ph?c t?i m?t th?i ?i?m (PITR), c?ng b?n ??y ?? m?i ?�m.
-* B?n sao l?u ???c m� h�a v� l?u ? n?i kh�c m�y ch? ch�nh.
-* Di?n t?p kh�i ph?c �t nh?t m?i qu�, ghi l?i th?i gian th?c t? (RTO) v� l??ng d? li?u m?t t?i ?a (RPO). M?c ti�u ?? xu?t: RPO d??i 15 ph�t, RTO d??i 2 gi?.
-* Giai ?o?n 2: b?n sao ??c (replica) cho b�o c�o; partition chat\_messages theo th�ng khi v??t 10 tri?u d�ng.
+* Sao lưu liên tục WAL archiving (pgBackRest hoặc WAL-G) để khôi phục tại một thời điểm (PITR), cộng bản đầy đủ mỗi đêm.
+* Bản sao lưu được mã hóa và lưu ở nơi khác máy chủ chính.
+* Diễn tập khôi phục ít nhất mỗi quý, ghi lại thời gian thực tế (RTO) và lượng dữ liệu mất tối đa (RPO). Mục tiêu đề xuất: RPO dưới 15 phút, RTO dưới 2 giờ.
+* Giai đoạn 2: bản sao đọc (replica) cho báo cáo; partition chat\_messages theo tháng khi vượt 10 triệu dòng.
 
-# 9. Quy tr�nh n?p v� c?p nh?t d? li?u
+# 9. Quy trình nạp và cập nhật dữ liệu
 
-## 9.1 Ngu?n d? li?u
+## 9.1 Nguồn dữ liệu
 
-Giai ?o?n MVP: ??i kinh doanh ?i?n file Excel theo m?u (Ph? l?c A), c�ng c? d�ng l?nh import ki?m tra r?i n?p v�o c? s? d? li?u. Giai ?o?n 2: trang qu?n tr? web. N?u b?n ?� c� h? th?ng qu?n l� s?n ph?m, c� th? ??ng b? qua API ho?c ??c tr?c ti?p b?ng trung gian.
+Giai đoạn MVP: đội kinh doanh điền file Excel theo mẫu (Phụ lục A), công cụ dòng lệnh import kiểm tra rồi nạp vào cơ sở dữ liệu. Giai đoạn 2: trang quản trị web. Nếu bạn đã có hệ thống quản lý sản phẩm, có thể đồng bộ qua API hoặc đọc trực tiếp bảng trung gian.
 
-## 9.2 Quy t?c ki?m tra khi import
+## 9.2 Quy tắc kiểm tra khi import
 
-* M� c?n kh�ng tr�ng trong c�ng d? �n; gi� kh�ng �m; tr?ng th�i n?m trong danh s�ch cho ph�p.
-* C?n c� gi� tr?ng s? ???c ?�nh d?u "ch?a c�ng b? gi�", AI kh�ng ???c n�u gi� cho c?n n�y.
-* Ch�nh s�ch h?t h?n (valid\_to ?� qua) t? b? lo?i kh?i k?t qu? tra c?u.
-* B�o c�o l?i theo t?ng d�ng; import ch?y trong m?t transaction, c� l?i th� kh�ng n?p ph?n n�o.
-* C?nh b�o n?u d? li?u gi� kh�ng ???c c?p nh?t qu� 30 ng�y.
+* Mã căn không trùng trong cùng dự án; giá không âm; trạng thái nằm trong danh sách cho phép.
+* Căn có giá trống sẽ được đánh dấu "chưa công bố giá", AI không được nêu giá cho căn này.
+* Chính sách hết hạn (valid\_to đã qua) tự bị loại khỏi kết quả tra cứu.
+* Báo cáo lỗi theo từng dòng; import chạy trong một transaction, có lỗi thì không nạp phần nào.
+* Cảnh báo nếu dữ liệu giá không được cập nhật quá 30 ngày.
 
-## 9.3 Qu?n l� phi�n b?n schema
+## 9.3 Quản lý phiên bản schema
 
-* M?i thay ??i c?u tr�c qua file migration ?�nh s? (0001\_init.sql, 0002\_...). Kh�ng s?a tay tr�n production.
-* Migration ph?i t??ng th�ch ng??c m?t phi�n b?n: th�m c?t tr??c, ??i code, r?i m?i x�a c?t c?.
-* ??i model embedding: th�m c?t embedding\_v2, embed song song, ki?m tra ch?t l??ng, chuy?n h�m tra c?u sang c?t m?i r?i m?i x�a c?t c?.
+* Mọi thay đổi cấu trúc qua file migration đánh số (0001\_init.sql, 0002\_...). Không sửa tay trên production.
+* Migration phải tương thích ngược một phiên bản: thêm cột trước, đổi code, rồi mới xóa cột cũ.
+* Đổi model embedding: thêm cột embedding\_v2, embed song song, kiểm tra chất lượng, chuyển hàm tra cứu sang cột mới rồi mới xóa cột cũ.
 
-# 10. Truy v?n m?u
+# 10. Truy vấn mẫu
 
-### T�m c?n ph� h?p nhu c?u kh�ch
+### Tìm căn phù hợp nhu cầu khách
 
 SELECT code, building\_name, floor, bedrooms, area\_net\_m2, direction, price
 
@@ -1040,13 +1040,13 @@ ARRAY['<project\_id>']::uuid[],
 
 p\_max\_price := 3500000000, p\_bedrooms := 2::smallint, p\_direction := 'dong nam');
 
-### Tra c?u v?n b?n cho m?t c�u h?i
+### Tra cứu văn bản cho một câu hỏi
 
 SELECT title, content, similarity, score
 
-FROM hybrid\_search(ARRAY['<project\_id>']::uuid[], $1::vector, 'd? �n c� h? b?i kh�ng', 8);
+FROM hybrid\_search(ARRAY['<project\_id>']::uuid[], $1::vector, 'dự án có hồ bơi không', 8);
 
-### L?y ng? c?nh h?i tho?i ??a cho AI (8 l??t g?n nh?t)
+### Lấy ngữ cảnh hội thoại đưa cho AI (8 lượt gần nhất)
 
 SELECT role, content FROM (
 
@@ -1058,7 +1058,7 @@ ORDER BY created\_at DESC LIMIT 8) m
 
 ORDER BY created\_at;
 
-### Ticket ch?a ???c nh?n qu� 5 ph�t (?? leo thang)
+### Ticket chưa được nhận quá 5 phút (để leo thang)
 
 SELECT id, ticket\_no, created\_at FROM handoff\_tickets
 
@@ -1066,7 +1066,7 @@ WHERE status IN ('sent','escalated') AND acknowledged\_at IS NULL
 
 AND first\_notified\_at < now() - interval '5 minutes';
 
-### Nh�n vi�n ?ang tr?c v� c�n g?i ???c tin Messenger (c?a s? 24 gi?)
+### Nhân viên đang trực và còn gửi được tin Messenger (cửa sổ 24 giờ)
 
 SELECT sm.id, sm.full\_name, sm.messenger\_psid
 
@@ -1080,7 +1080,7 @@ AND sm.messenger\_window\_expires\_at > now() + interval '5 minutes'
 
 AND (ss.project\_id IS NULL OR ss.project\_id = $1);
 
-### C�u h?i kh�ch hay h?i m� AI ch?a tr? l?i ???c (7 ng�y)
+### Câu hỏi khách hay hỏi mà AI chưa trả lời được (7 ngày)
 
 SELECT question, count(\*) AS so\_lan
 
@@ -1090,15 +1090,15 @@ WHERE created\_at > now() - interval '7 days'
 
 GROUP BY question ORDER BY so\_lan DESC LIMIT 20;
 
-# Ph? l?c A. M?u file Excel nh?p d? li?u d? �n
+# Phụ lục A. Mẫu file Excel nhập dữ liệu dự án
 
-M?i sheet t??ng ?ng m?t b?ng. D�ng ??u l� t�n c?t. C�c c?t c� d?u (\*) l� b?t bu?c.
+Mỗi sheet tương ứng một bảng. Dòng đầu là tên cột. Các cột có dấu (\*) là bắt buộc.
 
-| **Sheet** | **C�c c?t** | **Ghi ch�** |
+| **Sheet** | **Các cột** | **Ghi chú** |
 | --- | --- | --- |
-| projects | code\*, name\*, developer, project\_type, address, district, city, total\_area\_m2, total\_units, handover\_date, legal\_status, description, highlights (ng?n c�ch b?ng d?u |), status | M?t d�ng m?t d? �n |
+| projects | code\*, name\*, developer, project\_type, address, district, city, total\_area\_m2, total\_units, handover\_date, legal\_status, description, highlights (ngăn cách bằng dấu |), status | Một dòng một dự án |
 | buildings | project\_code\*, name\*, total\_floors, description |  |
-| units | project\_code\*, building\_name, code\*, floor, unit\_type, bedrooms, bathrooms, area\_gross\_m2, area\_net\_m2, direction, balcony\_direction, view, price, price\_note, status\*, floorplan\_url | Gi� t�nh b?ng VND, kh�ng d�ng d?u ch?m ph�n c�ch. Tr?ng th�i: available, reserved, sold |
+| units | project\_code\*, building\_name, code\*, floor, unit\_type, bedrooms, bathrooms, area\_gross\_m2, area\_net\_m2, direction, balcony\_direction, view, price, price\_note, status\*, floorplan\_url | Giá tính bằng VND, không dùng dấu chấm phân cách. Trạng thái: available, reserved, sold |
 | amenities | project\_code\*, category, name\*, description, is\_internal (1/0), distance\_km, travel\_min |  |
-| sales\_policies | project\_code\*, policy\_type\*, title\*, content\*, valid\_from, valid\_to | Ch? nh?p ch�nh s�ch ?� ???c duy?t |
-| faqs | project\_code\*, question\*, answer\* | C�u tr? l?i do kinh doanh duy?t |
+| sales\_policies | project\_code\*, policy\_type\*, title\*, content\*, valid\_from, valid\_to | Chỉ nhập chính sách đã được duyệt |
+| faqs | project\_code\*, question\*, answer\* | Câu trả lời do kinh doanh duyệt |

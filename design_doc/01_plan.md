@@ -1,397 +1,397 @@
-**T�I LI?U D? �N**
+**TÀI LIỆU DỰ ÁN**
 
-**K? ho?ch tri?n khai**
+**Kế hoạch triển khai**
 
-Chatbox AI t? v?n b?t ??ng s?n nh�ng website, k?t n?i Facebook Messenger
+Chatbox AI tư vấn bất động sản nhúng website, kết nối Facebook Messenger
 
-| **Th�ng tin** | **N?i dung** |
+| **Thông tin** | **Nội dung** |
 | --- | --- |
-| **T�i li?u** | K? ho?ch tri?n khai d? �n |
-| **Phi�n b?n** | 1.0 |
-| **Ng�y l?p** | 21/12/2026 |
-| **Th?i gian d? ki?n** | 7 tu?n ph�t tri?n v� ch?y th?, th�m 3 tu?n ?n ??nh |
-| **T�i li?u ?i k�m** | Thi?t k? h? th?ng, Thi?t k? c? s? d? li?u, schema.sql, Prompt giao vi?c cho AI l?p tr�nh |
-| **Tr?ng th�i** | B?n ?? xu?t, ch? ch?t ph?m vi v� ngu?n l?c |
+| **Tài liệu** | Kế hoạch triển khai dự án |
+| **Phiên bản** | 1.0 |
+| **Ngày lập** | 21/12/2026 |
+| **Thời gian dự kiến** | 7 tuần phát triển và chạy thử, thêm 3 tuần ổn định |
+| **Tài liệu đi kèm** | Thiết kế hệ thống, Thiết kế cơ sở dữ liệu, schema.sql, Prompt giao việc cho AI lập trình |
+| **Trạng thái** | Bản đề xuất, chờ chốt phạm vi và nguồn lực |
 
-**M?c l?c**
+**Mục lục**
 
-1. T?ng quan d? �n
+1. Tổng quan dự án
 
-2. T? ch?c d? �n
+2. Tổ chức dự án
 
-3. L? tr�nh t?ng th?
+3. Lộ trình tổng thể
 
-4. Chi ti?t c�ng vi?c theo giai ?o?n
+4. Chi tiết công việc theo giai đoạn
 
-5. Ngu?n l?c v� chi ph� c?n d? tr�
+5. Nguồn lực và chi phí cần dự trù
 
-6. Qu?n l� r?i ro
+6. Quản lý rủi ro
 
-7. Ki?m th? v� ti�u ch� nghi?m thu
+7. Kiểm thử và tiêu chí nghiệm thu
 
-8. K? ho?ch go-live v� quay lui
+8. Kế hoạch go-live và quay lui
 
-9. V?n h�nh sau go-live
+9. Vận hành sau go-live
 
-10. Vi?c ph�a b?n c?n chu?n b?
+10. Việc phía bạn cần chuẩn bị
 
-11. Ch? s? ?o hi?u qu?
+11. Chỉ số đo hiệu quả
 
-# 1. T?ng quan d? �n
+# 1. Tổng quan dự án
 
-## 1.1 M?c ti�u
+## 1.1 Mục tiêu
 
-* X�y chatbox nh�ng v�o nhi?u website b?ng m?t d�ng m�, kh�ch ph?i nh?p t�n v� s? ?i?n tho?i ho?c email tr??c khi chat.
-* Tr? l� AI (m?c ??nh Gemini, c� th? thay b?ng nh� cung c?p kh�c) t? v?n nh? m?t nh�n vi�n kinh doanh b?t ??ng s?n chuy�n nghi?p, **ch? d?a tr�n d? li?u d? �n trong PostgreSQL t? host**.
-* Khi AI kh�ng c� th�ng tin ?? tr? l?i, h? th?ng t? ??ng b�o cho nh�n vi�n tr?c qua **Facebook Messenger** (Facebook Page c?a c�ng ty) ?? nh�n vi�n ch? ??ng li�n h? kh�ch.
-* B?o m?t cao: d? li?u c� nh�n ???c m� h�a, c� ki?m so�t truy c?p v� nh?t k� ki?m to�n.
+* Xây chatbox nhúng vào nhiều website bằng một dòng mã, khách phải nhập tên và số điện thoại hoặc email trước khi chat.
+* Trợ lý AI (mặc định Gemini, có thể thay bằng nhà cung cấp khác) tư vấn như một nhân viên kinh doanh bất động sản chuyên nghiệp, **chỉ dựa trên dữ liệu dự án trong PostgreSQL tự host**.
+* Khi AI không có thông tin để trả lời, hệ thống tự động báo cho nhân viên trực qua **Facebook Messenger** (Facebook Page của công ty) để nhân viên chủ động liên hệ khách.
+* Bảo mật cao: dữ liệu cá nhân được mã hóa, có kiểm soát truy cập và nhật ký kiểm toán.
 
-## 1.2 Ba quy t?c b?t bi?n
+## 1.2 Ba quy tắc bất biến
 
-| **Quy t?c** | **C�ch b?o ??m** |
+| **Quy tắc** | **Cách bảo đảm** |
 | --- | --- |
-| 1. Ch? d�ng d? li?u d? �n ?? tr? l?i | Tra c?u t? DB, prompt ch?n ki?n th?c ngo�i, b?t bu?c tr�ch ngu?n, c� b? ki?m tra sau khi AI tr? l?i (grounding validator) |
-| 2. Kh�ng c� d? li?u th� chuy?n CSKH qua Facebook Messenger | T?o ticket, g?i Messenger cho nh�n vi�n tr?c, c� retry, leo thang v� k�nh d? ph�ng |
-| 3. Tr? l?i kh�ng qu� 20 gi�y | Gi?i h?n th?i gian t?ng b??c, t?ng h?n ch�t 18 gi�y, qu� h?n th� tr? c�u d? ph�ng v� chuy?n CSKH |
+| 1. Chỉ dùng dữ liệu dự án để trả lời | Tra cứu từ DB, prompt chặn kiến thức ngoài, bắt buộc trích nguồn, có bộ kiểm tra sau khi AI trả lời (grounding validator) |
+| 2. Không có dữ liệu thì chuyển CSKH qua Facebook Messenger | Tạo ticket, gửi Messenger cho nhân viên trực, có retry, leo thang và kênh dự phòng |
+| 3. Trả lời không quá 20 giây | Giới hạn thời gian từng bước, tổng hạn chót 18 giây, quá hạn thì trả câu dự phòng và chuyển CSKH |
 
-## 1.3 Ph?m vi
+## 1.3 Phạm vi
 
-| **H?ng m?c** | **B?n ??u (MVP, 7 tu?n)** | **Giai ?o?n 2** |
+| **Hạng mục** | **Bản đầu (MVP, 7 tuần)** | **Giai đoạn 2** |
 | --- | --- | --- |
-| Widget nh�ng | Form ??ng k�, chat c� hi?u ?ng g� ch?, giao di?n mobile, t�y bi?n m�u v� logo theo site | ?a ng�n ng?, g?i ?nh, g?i � nhanh b?ng n�t |
-| Tr? l� AI | Gemini, ki?n tr�c adapter s?n s�ng th�m nh� cung c?p kh�c, tra c?u vector + t? kh�a, tra c?u c?n b?ng h�m | Ch?y th?t th�m 1 nh� cung c?p kh�c, A/B th? prompt |
-| D? li?u | PostgreSQL, nh?p d? li?u t? Excel b?ng c�ng c? d�ng l?nh | Trang qu?n tr? web, ??ng b? t? h? th?ng qu?n l� s?n ph?m |
-| Chuy?n CSKH | Messenger cho nh�n vi�n tr?c, nh?n x? l� b?ng n�t b?m ho?c l?nh, leo thang, email d? ph�ng | B?ng ?i?u khi?n ticket, t�ch h?p CRM |
-| H? s? kh�ch | Ghi nh?n nhu c?u, ch?m ?i?m lead, b�o lead n�ng | T? ??ng g?i � ch?m s�c sau chat |
-| B?o m?t v� v?n h�nh | M� h�a d? li?u c� nh�n, gi�m s�t, c?nh b�o, sao l?u | Ki?m th? x�m nh?p b?i b�n th? ba |
+| Widget nhúng | Form đăng ký, chat có hiệu ứng gõ chữ, giao diện mobile, tùy biến màu và logo theo site | Đa ngôn ngữ, gửi ảnh, gợi ý nhanh bằng nút |
+| Trợ lý AI | Gemini, kiến trúc adapter sẵn sàng thêm nhà cung cấp khác, tra cứu vector + từ khóa, tra cứu căn bằng hàm | Chạy thật thêm 1 nhà cung cấp khác, A/B thử prompt |
+| Dữ liệu | PostgreSQL, nhập dữ liệu từ Excel bằng công cụ dòng lệnh | Trang quản trị web, đồng bộ từ hệ thống quản lý sản phẩm |
+| Chuyển CSKH | Messenger cho nhân viên trực, nhận xử lý bằng nút bấm hoặc lệnh, leo thang, email dự phòng | Bảng điều khiển ticket, tích hợp CRM |
+| Hồ sơ khách | Ghi nhận nhu cầu, chấm điểm lead, báo lead nóng | Tự động gợi ý chăm sóc sau chat |
+| Bảo mật và vận hành | Mã hóa dữ liệu cá nhân, giám sát, cảnh báo, sao lưu | Kiểm thử xâm nhập bởi bên thứ ba |
 
-## 1.4 Ngo�i ph?m vi
+## 1.4 Ngoài phạm vi
 
-* Thanh to�n ho?c ??t c?c tr?c tuy?n.
-* Chatbot tr�n Zalo/Facebook/Telegram d�nh cho kh�ch (Facebook Page ch? d�ng n?i b? ?? b�o nh�n vi�n, kh�ng t? tr? l?i ng??i l? nh?n v�o Page).
-* G?i ?i?n b?ng AI, nh?n di?n gi?ng n�i.
-* T? ??ng sinh h?p ??ng ho?c b�o gi� c� hi?u l?c ph�p l�.
+* Thanh toán hoặc đặt cọc trực tuyến.
+* Chatbot trên Zalo/Facebook/Telegram dành cho khách (Facebook Page chỉ dùng nội bộ để báo nhân viên, không tự trả lời người lạ nhắn vào Page).
+* Gọi điện bằng AI, nhận diện giọng nói.
+* Tự động sinh hợp đồng hoặc báo giá có hiệu lực pháp lý.
 
-# 2. T? ch?c d? �n
+# 2. Tổ chức dự án
 
-## 2.1 Vai tr� v� tr�ch nhi?m
+## 2.1 Vai trò và trách nhiệm
 
-| **Vai tr�** | **S? ng??i** | **Tr�ch nhi?m ch�nh** |
+| **Vai trò** | **Số người** | **Trách nhiệm chính** |
 | --- | --- | --- |
-| Ch? d? �n (Product Owner) - ph�a b?n | 1 | Quy?t ??nh ph?m vi, nghi?m thu, duy?t n?i dung t? v?n v� ch�nh s�ch |
-| Qu?n l� d? �n / ph�n t�ch nghi?p v? | 1 | L?p k? ho?ch, theo d�i ti?n ??, r?i ro, l�m vi?c v?i Meta (Facebook) v� ??i kinh doanh |
-| L?p tr�nh backend | 2 | API, orchestrator AI, t�ch h?p Gemini, Meta Messenger, worker |
-| L?p tr�nh frontend | 1 | Widget nh�ng, giao di?n chat |
-| DevOps / b?o m?t (b�n th?i gian) | 1 | H? t?ng, CI/CD, gi�m s�t, r� so�t b?o m?t |
-| Ki?m th? (QA) | 1 | K?ch b?n ki?m th?, b? c�u h?i ?�nh gi� AI, ki?m th? t?i |
-| Chuy�n vi�n d? li?u d? �n - ph�a b?n | 1 | Chu?n b? v� duy?t d? li?u d? �n, FAQ, ch�nh s�ch |
-| Nh�n vi�n tr?c (Messenger) - ph�a b?n | 2 ??n 3 | Th? nghi?m lu?ng nh?n ticket, g�p � n?i dung, v?n h�nh sau go-live |
+| Chủ dự án (Product Owner) - phía bạn | 1 | Quyết định phạm vi, nghiệm thu, duyệt nội dung tư vấn và chính sách |
+| Quản lý dự án / phân tích nghiệp vụ | 1 | Lập kế hoạch, theo dõi tiến độ, rủi ro, làm việc với Meta (Facebook) và đội kinh doanh |
+| Lập trình backend | 2 | API, orchestrator AI, tích hợp Gemini, Meta Messenger, worker |
+| Lập trình frontend | 1 | Widget nhúng, giao diện chat |
+| DevOps / bảo mật (bán thời gian) | 1 | Hạ tầng, CI/CD, giám sát, rà soát bảo mật |
+| Kiểm thử (QA) | 1 | Kịch bản kiểm thử, bộ câu hỏi đánh giá AI, kiểm thử tải |
+| Chuyên viên dữ liệu dự án - phía bạn | 1 | Chuẩn bị và duyệt dữ liệu dự án, FAQ, chính sách |
+| Nhân viên trực (Messenger) - phía bạn | 2 đến 3 | Thử nghiệm luồng nhận ticket, góp ý nội dung, vận hành sau go-live |
 
-?�y l� c? c?u ?? xu?t cho ti?n ?? 7 tu?n. N?u c� �t ng??i h?n, th?i gian k�o d�i t??ng ?ng (xem m?c 5).
+Đây là cơ cấu đề xuất cho tiến độ 7 tuần. Nếu có ít người hơn, thời gian kéo dài tương ứng (xem mục 5).
 
-## 2.2 C�ch l�m vi?c
+## 2.2 Cách làm việc
 
-* Chia nh? theo tu?n (sprint 1 tu?n). ??u tu?n ch?t vi?c, cu?i tu?n demo k?t qu? ch?y ???c.
-* H?p nhanh 15 ph�t m?i ng�y. Cu?i m?i giai ?o?n c� bu?i nghi?m thu v?i ch? d? �n.
-* M� ngu?n qu?n l� tr�n Git, m?i thay ??i ph?i qua review v� pipeline ki?m th? t? ??ng.
-* M?i quy?t ??nh thay ??i ph?m vi ghi v�o nh?t k� thay ??i v� ???c ch? d? �n duy?t.
+* Chia nhỏ theo tuần (sprint 1 tuần). Đầu tuần chốt việc, cuối tuần demo kết quả chạy được.
+* Họp nhanh 15 phút mỗi ngày. Cuối mỗi giai đoạn có buổi nghiệm thu với chủ dự án.
+* Mã nguồn quản lý trên Git, mỗi thay đổi phải qua review và pipeline kiểm thử tự động.
+* Mọi quyết định thay đổi phạm vi ghi vào nhật ký thay đổi và được chủ dự án duyệt.
 
-# 3. L? tr�nh t?ng th?
+# 3. Lộ trình tổng thể
 
-Tu?n 0 l� tu?n chu?n b?. M?t s? giai ?o?n ch?y song song ?? r�t ng?n th?i gian (??c bi?t widget v� handoff Messenger).
+Tuần 0 là tuần chuẩn bị. Một số giai đoạn chạy song song để rút ngắn thời gian (đặc biệt widget và handoff Messenger).
 
-| **H?ng m?c** | **T0** | **T1** | **T2** | **T3** | **T4** | **T5** | **T6** | **T7** | **T8** | **T9** | **T10** |
+| **Hạng mục** | **T0** | **T1** | **T2** | **T3** | **T4** | **T5** | **T6** | **T7** | **T8** | **T9** | **T10** |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **G?0. Chu?n b? v� kh?i ??ng** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?1. N?n t?ng d? li?u** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?2. L�i chat AI** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?3. Chuy?n CSKH qua Messenger** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?4. Widget nh�ng** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?5. Tr? l� sale v� ch?m ?i?m lead** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?6. B?o m?t v� ki?m th?** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?7. Go-live th? nghi?m** |  |  |  |  |  |  |  |  |  |  |  |
-| **G?8. ?n ??nh v� t?i ?u** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ0. Chuẩn bị và khởi động** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ1. Nền tảng dữ liệu** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ2. Lõi chat AI** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ3. Chuyển CSKH qua Messenger** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ4. Widget nhúng** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ5. Trợ lý sale và chấm điểm lead** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ6. Bảo mật và kiểm thử** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ7. Go-live thử nghiệm** |  |  |  |  |  |  |  |  |  |  |  |
+| **GĐ8. Ổn định và tối ưu** |  |  |  |  |  |  |  |  |  |  |  |
 
-| **Giai ?o?n** | **Th?i gian** | **M?c ti�u** | **S?n ph?m b�n giao** | **Ti�u ch� ho�n th�nh** |
+| **Giai đoạn** | **Thời gian** | **Mục tiêu** | **Sản phẩm bàn giao** | **Tiêu chí hoàn thành** |
 | --- | --- | --- | --- | --- |
-| G?0. Chu?n b? | Tu?n 0 | C� m?i th? c?n ?? b?t ??u vi?t m� | ?ng d?ng Meta + Facebook Page, vai tr� c?a nh�n vi�n tr�n Page/?ng d?ng, Page access token th? nghi?m, d? li?u m?u 1 d? �n, m�i tr??ng dev v� staging, repo + CI | G?i ???c 1 tin th? t? Page t?i Messenger c?a nh�n vi�n v� nh?n ???c webhook khi nh�n vi�n nh?n l?i |
-| G?1. N?n t?ng d? li?u | Tu?n 1-2 | CSDL ch?y ?�ng, d? li?u v�o ???c, AI tra c?u ???c | Schema + migration, m� h�a d? li?u c� nh�n, c�ng c? import Excel, worker sinh chunk v� embedding, h�m hybrid\_search v� search\_units | N?p ?? 1 d? �n; tr�n 30 c�u h?i m?u, ?o?n ?�ng n?m trong top 5 k?t qu? tra c?u ? �t nh?t 90% c�u |
-| G?2. L�i chat AI | Tu?n 2-3 | H?i v� nh?n c�u tr? l?i ?�ng ngu?n | ??ng k� kh�ch + JWT, API chat d?ng stream, adapter Gemini, orchestrator, ki?m tra grounding, gi?i h?n t?c ?? | Tr? l?i ?�ng v� c� ngu?n; c�u h?i thi?u d? li?u ???c ?�nh d?u c?n chuy?n CSKH |
-| G?3. Chuy?n CSKH qua Messenger | Tu?n 3-4 | Nh�n vi�n nh?n ???c th�ng b�o v� x? l� ???c | Ticket + outbox, g?i tin Messenger, webhook (x�c minh ch? k�), li�n k?t nh�n vi�n, n�t Nh?n x? l� v� l?nh, gia h?n c?a s? 24 gi?, leo thang, email d? ph�ng | Ticket t?i Messenger nh�n vi�n trong 30 gi�y; nh�n vi�n b?m Nh?n x? l� (ho?c nh?n NHAN) th� ticket chuy?n tr?ng th�i ?� nh?n |
-| G?4. Widget nh�ng | Tu?n 3-4 | Nh�ng m?t d�ng m� ch?y tr�n website th?t | Widget Preact, form ??ng k�, giao di?n chat, mobile, t�y bi?n theo site | Ch?y t?t tr�n Chrome, Safari, Edge, Firefox v� ?i?n tho?i; kh�ng l�m h?ng CSS website ch? |
-| G?5. Tr? l� sale | Tu?n 5 | AI t? v?n nh? nh�n vi�n kinh doanh | H? s? nhu c?u, ch?m ?i?m lead, t�m t?t phi�n, prompt persona sale ?� tinh ch?nh | ??i kinh doanh ?�nh gi� gi?ng ?i?u v� quy tr�nh t? v?n ??t |
-| G?6. B?o m?t v� ki?m th? | Tu?n 5-6 | ??t ti�u ch� an to�n v� hi?u n?ng | B? 200 c�u ki?m th?, b�o c�o t?i, b�o c�o r� so�t b?o m?t, dashboard gi�m s�t v� c?nh b�o | ??t ti�u ch� ? m?c 7 |
-| G?7. Go-live th? nghi?m | Tu?n 7 | Ch?y th?t tr�n 1 website | M�i tr??ng production, sao l?u, s? tay v?n h�nh | Ch?y ?n ??nh 3 ng�y li�n ti?p, kh�ng c� s? c? m?c cao |
-| G?8. ?n ??nh | Tu?n 8-10 | C?i thi?n d?a tr�n d? li?u th?t | B? sung FAQ t? c�u h?i ch?a tr? l?i ???c, t?i ?u prompt v� chi ph�, m? th�m website | T? l? chuy?n CSKH gi?m d?n, chi ph� m?i lead ?n ??nh |
+| GĐ0. Chuẩn bị | Tuần 0 | Có mọi thứ cần để bắt đầu viết mã | Ứng dụng Meta + Facebook Page, vai trò của nhân viên trên Page/ứng dụng, Page access token thử nghiệm, dữ liệu mẫu 1 dự án, môi trường dev và staging, repo + CI | Gửi được 1 tin thử từ Page tới Messenger của nhân viên và nhận được webhook khi nhân viên nhắn lại |
+| GĐ1. Nền tảng dữ liệu | Tuần 1-2 | CSDL chạy đúng, dữ liệu vào được, AI tra cứu được | Schema + migration, mã hóa dữ liệu cá nhân, công cụ import Excel, worker sinh chunk và embedding, hàm hybrid\_search và search\_units | Nạp đủ 1 dự án; trên 30 câu hỏi mẫu, đoạn đúng nằm trong top 5 kết quả tra cứu ở ít nhất 90% câu |
+| GĐ2. Lõi chat AI | Tuần 2-3 | Hỏi và nhận câu trả lời đúng nguồn | Đăng ký khách + JWT, API chat dạng stream, adapter Gemini, orchestrator, kiểm tra grounding, giới hạn tốc độ | Trả lời đúng và có nguồn; câu hỏi thiếu dữ liệu được đánh dấu cần chuyển CSKH |
+| GĐ3. Chuyển CSKH qua Messenger | Tuần 3-4 | Nhân viên nhận được thông báo và xử lý được | Ticket + outbox, gửi tin Messenger, webhook (xác minh chữ ký), liên kết nhân viên, nút Nhận xử lý và lệnh, gia hạn cửa sổ 24 giờ, leo thang, email dự phòng | Ticket tới Messenger nhân viên trong 30 giây; nhân viên bấm Nhận xử lý (hoặc nhắn NHAN) thì ticket chuyển trạng thái đã nhận |
+| GĐ4. Widget nhúng | Tuần 3-4 | Nhúng một dòng mã chạy trên website thật | Widget Preact, form đăng ký, giao diện chat, mobile, tùy biến theo site | Chạy tốt trên Chrome, Safari, Edge, Firefox và điện thoại; không làm hỏng CSS website chủ |
+| GĐ5. Trợ lý sale | Tuần 5 | AI tư vấn như nhân viên kinh doanh | Hồ sơ nhu cầu, chấm điểm lead, tóm tắt phiên, prompt persona sale đã tinh chỉnh | Đội kinh doanh đánh giá giọng điệu và quy trình tư vấn đạt |
+| GĐ6. Bảo mật và kiểm thử | Tuần 5-6 | Đạt tiêu chí an toàn và hiệu năng | Bộ 200 câu kiểm thử, báo cáo tải, báo cáo rà soát bảo mật, dashboard giám sát và cảnh báo | Đạt tiêu chí ở mục 7 |
+| GĐ7. Go-live thử nghiệm | Tuần 7 | Chạy thật trên 1 website | Môi trường production, sao lưu, sổ tay vận hành | Chạy ổn định 3 ngày liên tiếp, không có sự cố mức cao |
+| GĐ8. Ổn định | Tuần 8-10 | Cải thiện dựa trên dữ liệu thật | Bổ sung FAQ từ câu hỏi chưa trả lời được, tối ưu prompt và chi phí, mở thêm website | Tỷ lệ chuyển CSKH giảm dần, chi phí mỗi lead ổn định |
 
-# 4. Chi ti?t c�ng vi?c theo giai ?o?n
+# 4. Chi tiết công việc theo giai đoạn
 
-S? ng�y c�ng l� **??c t�nh ban ??u** ?? l?p k? ho?ch; s? ???c ?i?u ch?nh sau khi ch?t ph?m vi v� kh?o s�t d? li?u th?t. K� hi?u: BE = backend, FE = frontend, DO = DevOps/b?o m?t, QA = ki?m th?, PO = ch? d? �n, PM = qu?n l� d? �n, DL = chuy�n vi�n d? li?u.
+Số ngày công là **ước tính ban đầu** để lập kế hoạch; sẽ được điều chỉnh sau khi chốt phạm vi và khảo sát dữ liệu thật. Ký hiệu: BE = backend, FE = frontend, DO = DevOps/bảo mật, QA = kiểm thử, PO = chủ dự án, PM = quản lý dự án, DL = chuyên viên dữ liệu.
 
-## G?0. Chu?n b? v� kh?i ??ng
+## GĐ0. Chuẩn bị và khởi động
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 0.1 | T?o ?ng d?ng Meta (use case Messenger), li�n k?t Facebook Page, c?p vai tr� cho nh�n vi�n, l?y Page access token, khai b�o webhook, ??t ?ng d?ng ? ch? ?? Live | PM + qu?n tr? Page | 2 | Token, ??a ch? webhook ?� x�c minh, danh s�ch vai tr� |
-| 0.2 | Ch?t danh s�ch nh�n vi�n tr?c, ca tr?c, quy tr�nh nh?n v� x? l� ticket | PO | 1 | Quy tr�nh tr?c ???c duy?t |
-| 0.3 | Thu th?p d? li?u m?u 1 d? �n theo m?u Excel (d? �n, c?n, ti?n �ch, ch�nh s�ch, FAQ) | DL | 3 | File Excel d? li?u m?u |
-| 0.4 | D?ng m�i tr??ng dev/staging, kho m� ngu?n, CI/CD, n?i l?u b� m?t (Vault ho?c SOPS) | DO | 3 | M�i tr??ng ch?y ???c |
-| 0.5 | Ch?t ph?m vi, wireframe widget, so?n v?n b?n ??ng � x? l� d? li?u c� nh�n | PM + FE + PO | 2 | Wireframe v� v?n b?n ??ng � ???c duy?t |
+| 0.1 | Tạo ứng dụng Meta (use case Messenger), liên kết Facebook Page, cấp vai trò cho nhân viên, lấy Page access token, khai báo webhook, đặt ứng dụng ở chế độ Live | PM + quản trị Page | 2 | Token, địa chỉ webhook đã xác minh, danh sách vai trò |
+| 0.2 | Chốt danh sách nhân viên trực, ca trực, quy trình nhận và xử lý ticket | PO | 1 | Quy trình trực được duyệt |
+| 0.3 | Thu thập dữ liệu mẫu 1 dự án theo mẫu Excel (dự án, căn, tiện ích, chính sách, FAQ) | DL | 3 | File Excel dữ liệu mẫu |
+| 0.4 | Dựng môi trường dev/staging, kho mã nguồn, CI/CD, nơi lưu bí mật (Vault hoặc SOPS) | DO | 3 | Môi trường chạy được |
+| 0.5 | Chốt phạm vi, wireframe widget, soạn văn bản đồng ý xử lý dữ liệu cá nhân | PM + FE + PO | 2 | Wireframe và văn bản đồng ý được duyệt |
 
-## G?1. N?n t?ng d? li?u
+## GĐ1. Nền tảng dữ liệu
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 1.1 | Vi?t migration: schema, extension, h�m, trigger, view | BE | 3 | CSDL t?o m?i ???c b?ng 1 l?nh |
-| 1.2 | Module m� h�a d? li?u c� nh�n (AES-GCM, HMAC), qu?n l� phi�n b?n kh�a | BE | 2 | Module + test ??n v? |
-| 1.3 | C�ng c? import Excel/CSV, ki?m tra d? li?u, b�o l?i theo d�ng | BE | 3 | C�ng c? d�ng l?nh import |
-| 1.4 | Worker outbox: d?ng l?i chunk t? d? li?u g?c, so hash | BE | 4 | Chunk sinh ?�ng v� c?p nh?t khi d? li?u ??i |
-| 1.5 | Worker embedding: g?i API theo l�, cache, retry | BE | 3 | M?i chunk c� vector |
-| 1.6 | Hybrid search + search\_units; ?o ?? ch�nh x�c tra c?u tr�n 30 c�u m?u | BE + QA | 3 | B�o c�o ?? ch�nh x�c tra c?u |
+| 1.1 | Viết migration: schema, extension, hàm, trigger, view | BE | 3 | CSDL tạo mới được bằng 1 lệnh |
+| 1.2 | Module mã hóa dữ liệu cá nhân (AES-GCM, HMAC), quản lý phiên bản khóa | BE | 2 | Module + test đơn vị |
+| 1.3 | Công cụ import Excel/CSV, kiểm tra dữ liệu, báo lỗi theo dòng | BE | 3 | Công cụ dòng lệnh import |
+| 1.4 | Worker outbox: dựng lại chunk từ dữ liệu gốc, so hash | BE | 4 | Chunk sinh đúng và cập nhật khi dữ liệu đổi |
+| 1.5 | Worker embedding: gọi API theo lô, cache, retry | BE | 3 | Mọi chunk có vector |
+| 1.6 | Hybrid search + search\_units; đo độ chính xác tra cứu trên 30 câu mẫu | BE + QA | 3 | Báo cáo độ chính xác tra cứu |
 
-## G?2. L�i chat AI
+## GĐ2. Lõi chat AI
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 2.1 | API ??ng k� kh�ch (ki?m tra, ch?ng bot, l?u consent), ph�t JWT | BE | 3 | API leads |
-| 2.2 | Adapter LLM: GeminiProvider, registry, fallback, ng?t m?ch khi l?i li�n t?c | BE | 3 | Giao di?n LLMProvider + Gemini |
-| 2.3 | Orchestrator: l?c ??u v�o, ph�n lo?i � ??nh, g?i c�ng c?, tra c?u | BE | 5 | Lu?ng x? l� m?t tin nh?n |
-| 2.4 | System prompt, JSON schema ??u ra, grounding validator | BE | 4 | AI tr? l?i c� ngu?n, ch?n tr? l?i b?a |
-| 2.5 | API chat SSE, h?n ch�t 18 gi�y, l?u tin nh?n v� s? li?u | BE | 3 | API chat |
-| 2.6 | Gi?i h?n t?c ??, h?n m?c token theo ng�y | BE | 2 | Ch?ng spam v� ??t chi ph� |
+| 2.1 | API đăng ký khách (kiểm tra, chống bot, lưu consent), phát JWT | BE | 3 | API leads |
+| 2.2 | Adapter LLM: GeminiProvider, registry, fallback, ngắt mạch khi lỗi liên tục | BE | 3 | Giao diện LLMProvider + Gemini |
+| 2.3 | Orchestrator: lọc đầu vào, phân loại ý định, gọi công cụ, tra cứu | BE | 5 | Luồng xử lý một tin nhắn |
+| 2.4 | System prompt, JSON schema đầu ra, grounding validator | BE | 4 | AI trả lời có nguồn, chặn trả lời bịa |
+| 2.5 | API chat SSE, hạn chót 18 giây, lưu tin nhắn và số liệu | BE | 3 | API chat |
+| 2.6 | Giới hạn tốc độ, hạn mức token theo ngày | BE | 2 | Chống spam và đốt chi phí |
 
-## G?3. Chuy?n CSKH qua Messenger
+## GĐ3. Chuyển CSKH qua Messenger
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 3.1 | D?ch v? token Page: l?u m� h�a, job ki?m tra token ??nh k?, ?�nh d?u invalid v� c?nh b�o khi Meta b�o l?i token | BE | 2 | Module Page token |
-| 3.2 | D?ch v? handoff: t?o ticket, ch?ng tr�ng, g?p ticket c�ng kh�ch | BE | 3 | Ticket + outbox |
-| 3.3 | G?i tin Messenger (k�m n�t Nh?n x? l�) cho nh�n vi�n tr?c, ch?n ng??i theo l?ch v� c?a s? 24 gi? | BE | 3 | Tin nh?n t?i nh�n vi�n |
-| 3.4 | Webhook Meta: b?t tay x�c minh, ki?m tra ch? k�, ch?ng l?p, li�n k?t nh�n vi�n (DANGKY), x? l� n�t v� l?nh BATDAU / NHAN / XONG | BE | 4 | Webhook + x? l� l?nh |
-| 3.5 | Leo thang khi kh�ng ai nh?n, k�nh d? ph�ng email | BE | 2 | Quy t?c leo thang |
-| 3.6 | Ch?y th? v?i nh�n vi�n tr?c th?t, ch?nh n?i dung tin | QA + PO | 2 | Bi�n b?n th? nghi?m |
+| 3.1 | Dịch vụ token Page: lưu mã hóa, job kiểm tra token định kỳ, đánh dấu invalid và cảnh báo khi Meta báo lỗi token | BE | 2 | Module Page token |
+| 3.2 | Dịch vụ handoff: tạo ticket, chống trùng, gộp ticket cùng khách | BE | 3 | Ticket + outbox |
+| 3.3 | Gửi tin Messenger (kèm nút Nhận xử lý) cho nhân viên trực, chọn người theo lịch và cửa sổ 24 giờ | BE | 3 | Tin nhắn tới nhân viên |
+| 3.4 | Webhook Meta: bắt tay xác minh, kiểm tra chữ ký, chống lặp, liên kết nhân viên (DANGKY), xử lý nút và lệnh BATDAU / NHAN / XONG | BE | 4 | Webhook + xử lý lệnh |
+| 3.5 | Leo thang khi không ai nhận, kênh dự phòng email | BE | 2 | Quy tắc leo thang |
+| 3.6 | Chạy thử với nhân viên trực thật, chỉnh nội dung tin | QA + PO | 2 | Biên bản thử nghiệm |
 
-## G?4. Widget nh�ng
+## GĐ4. Widget nhúng
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 4.1 | Khung widget Preact, Shadow DOM, loader nh�ng m?t d�ng | FE | 3 | File chat.js |
-| 4.2 | Form ??ng k�, ki?m tra d? li?u, � ??ng �, ch?ng bot | FE | 2 | M�n h�nh ??ng k� |
-| 4.3 | Giao di?n chat, hi?n th? ch? ch?y, markdown an to�n, tr?ng th�i l?i v� ch? | FE | 5 | M�n h�nh chat |
-| 4.4 | Responsive ?i?n tho?i, truy c?p cho ng??i khuy?t t?t, t�y bi?n theo site | FE | 3 | Widget ho�n thi?n |
-| 4.5 | ?�ng g�i, ph�t h�nh qua CDN, ?�nh phi�n b?n, th? nh�ng website th?t | FE + DO | 2 | B?n ph�t h�nh ??u |
+| 4.1 | Khung widget Preact, Shadow DOM, loader nhúng một dòng | FE | 3 | File chat.js |
+| 4.2 | Form đăng ký, kiểm tra dữ liệu, ô đồng ý, chống bot | FE | 2 | Màn hình đăng ký |
+| 4.3 | Giao diện chat, hiển thị chữ chạy, markdown an toàn, trạng thái lỗi và chờ | FE | 5 | Màn hình chat |
+| 4.4 | Responsive điện thoại, truy cập cho người khuyết tật, tùy biến theo site | FE | 3 | Widget hoàn thiện |
+| 4.5 | Đóng gói, phát hành qua CDN, đánh phiên bản, thử nhúng website thật | FE + DO | 2 | Bản phát hành đầu |
 
-## G?5. Tr? l� sale v� ch?m ?i?m lead
+## GĐ5. Trợ lý sale và chấm điểm lead
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 5.1 | C?p nh?t h? s? nhu c?u sau m?i l??t, ch?m ?i?m lead, b�o lead n�ng | BE | 3 | H? s? v� ?i?m lead |
-| 5.2 | Tinh ch?nh persona v� k?ch b?n t? v?n c�ng ??i kinh doanh | PO + BE | 3 | Prompt phi�n b?n 1.0 |
-| 5.3 | T�m t?t phi�n ?? gi?m token v� truy?n cho nh�n vi�n | BE | 2 | T�m t?t t? ??ng |
+| 5.1 | Cập nhật hồ sơ nhu cầu sau mỗi lượt, chấm điểm lead, báo lead nóng | BE | 3 | Hồ sơ và điểm lead |
+| 5.2 | Tinh chỉnh persona và kịch bản tư vấn cùng đội kinh doanh | PO + BE | 3 | Prompt phiên bản 1.0 |
+| 5.3 | Tóm tắt phiên để giảm token và truyền cho nhân viên | BE | 2 | Tóm tắt tự động |
 
-## G?6. B?o m?t v� ki?m th?
+## GĐ6. Bảo mật và kiểm thử
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 6.1 | So?n b? 200 c�u ki?m th?: ?�ng d? li?u, thi?u d? li?u, ngo�i ph?m vi, t?n c�ng prompt, s? li?u | QA + DL | 4 | B? c�u h?i + script ch?m ?i?m |
-| 6.2 | Ki?m th? t?i v� th?i gian ph?n h?i (p95) | QA + DO | 3 | B�o c�o t?i |
-| 6.3 | R� so�t b?o m?t: ph�n quy?n, m� h�a, header, ki?m th? x�m nh?p n?i b? | DO | 4 | B�o c�o b?o m?t, danh s�ch l?i ?� s?a |
-| 6.4 | Gi�m s�t, c?nh b�o, dashboard ch? s? | DO | 3 | Grafana + c?nh b�o |
-| 6.5 | S? tay v?n h�nh, ?�o t?o nh�n vi�n tr?c | PM | 2 | T�i li?u + bu?i ?�o t?o |
+| 6.1 | Soạn bộ 200 câu kiểm thử: đúng dữ liệu, thiếu dữ liệu, ngoài phạm vi, tấn công prompt, số liệu | QA + DL | 4 | Bộ câu hỏi + script chấm điểm |
+| 6.2 | Kiểm thử tải và thời gian phản hồi (p95) | QA + DO | 3 | Báo cáo tải |
+| 6.3 | Rà soát bảo mật: phân quyền, mã hóa, header, kiểm thử xâm nhập nội bộ | DO | 4 | Báo cáo bảo mật, danh sách lỗi đã sửa |
+| 6.4 | Giám sát, cảnh báo, dashboard chỉ số | DO | 3 | Grafana + cảnh báo |
+| 6.5 | Sổ tay vận hành, đào tạo nhân viên trực | PM | 2 | Tài liệu + buổi đào tạo |
 
-## G?7. Go-live th? nghi?m
+## GĐ7. Go-live thử nghiệm
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 7.1 | Tri?n khai production, sao l?u, di?n t?p kh�i ph?c | DO | 2 | H? th?ng production |
-| 7.2 | Ch?y th? tr�n 1 website, l�c ??u 10-20% l??ng truy c?p | C? nh�m | 3 | D? li?u ch?y th?t |
-| 7.3 | H?p r� so�t h?ng ng�y, s?a l?i n�ng | C? nh�m | 3 | Danh s�ch l?i v� b?n v� |
+| 7.1 | Triển khai production, sao lưu, diễn tập khôi phục | DO | 2 | Hệ thống production |
+| 7.2 | Chạy thử trên 1 website, lúc đầu 10-20% lượng truy cập | Cả nhóm | 3 | Dữ liệu chạy thật |
+| 7.3 | Họp rà soát hằng ngày, sửa lỗi nóng | Cả nhóm | 3 | Danh sách lỗi và bản vá |
 
-## G?8. ?n ??nh v� t?i ?u
+## GĐ8. Ổn định và tối ưu
 
-| **M�** | **C�ng vi?c** | **Ng??i l�m** | **Ng�y c�ng** | **??u ra** |
+| **Mã** | **Công việc** | **Người làm** | **Ngày công** | **Đầu ra** |
 | --- | --- | --- | --- | --- |
-| 8.1 | Ph�n t�ch c�u h?i ch?a tr? l?i ???c, b? sung FAQ v� d? li?u | DL | 5 | D? li?u m?i |
-| 8.2 | T?i ?u prompt, cache, chi ph� token | BE | 5 | B�o c�o chi ph� |
-| 8.3 | M? th�m website v� d? �n | C? nh�m | 5 | C�c site m?i ho?t ??ng |
+| 8.1 | Phân tích câu hỏi chưa trả lời được, bổ sung FAQ và dữ liệu | DL | 5 | Dữ liệu mới |
+| 8.2 | Tối ưu prompt, cache, chi phí token | BE | 5 | Báo cáo chi phí |
+| 8.3 | Mở thêm website và dự án | Cả nhóm | 5 | Các site mới hoạt động |
 
-## T?ng h?p ng�y c�ng ??c t�nh
+## Tổng hợp ngày công ước tính
 
-| **Giai ?o?n** | **Ng�y c�ng** |
+| **Giai đoạn** | **Ngày công** |
 | --- | --- |
-| G?0. Chu?n b? v� kh?i ??ng | 11 |
-| G?1. N?n t?ng d? li?u | 18 |
-| G?2. L�i chat AI | 20 |
-| G?3. Chuy?n CSKH qua Messenger | 16 |
-| G?4. Widget nh�ng | 15 |
-| G?5. Tr? l� sale v� ch?m ?i?m lead | 8 |
-| G?6. B?o m?t v� ki?m th? | 16 |
-| G?7. Go-live th? nghi?m | 8 |
-| G?8. ?n ??nh v� t?i ?u | 15 |
-| **T?ng c?ng** | **127** |
+| GĐ0. Chuẩn bị và khởi động | 11 |
+| GĐ1. Nền tảng dữ liệu | 18 |
+| GĐ2. Lõi chat AI | 20 |
+| GĐ3. Chuyển CSKH qua Messenger | 16 |
+| GĐ4. Widget nhúng | 15 |
+| GĐ5. Trợ lý sale và chấm điểm lead | 8 |
+| GĐ6. Bảo mật và kiểm thử | 16 |
+| GĐ7. Go-live thử nghiệm | 8 |
+| GĐ8. Ổn định và tối ưu | 15 |
+| **Tổng cộng** | **127** |
 
 |  |
 | --- |
-| T?ng ng�y c�ng c?ng ??n gi?n c�c ??u vi?c, ch?a t�nh h?p, ch? ph?n h?i v� s?a l?i ph�t sinh. Khi l?p ng�n s�ch n�n c?ng th�m kho?ng 20% d? ph�ng. |
+| Tổng ngày công cộng đơn giản các đầu việc, chưa tính họp, chờ phản hồi và sửa lỗi phát sinh. Khi lập ngân sách nên cộng thêm khoảng 20% dự phòng. |
 
-# 5. Ngu?n l?c v� chi ph� c?n d? tr�
+# 5. Nguồn lực và chi phí cần dự trù
 
-## 5.1 H? t?ng ?? xu?t cho MVP
+## 5.1 Hạ tầng đề xuất cho MVP
 
-| **Th�nh ph?n** | **C?u h�nh g?i �** | **Ghi ch�** |
+| **Thành phần** | **Cấu hình gợi ý** | **Ghi chú** |
 | --- | --- | --- |
-| M�y ch? ?ng d?ng (API + worker) | 4 vCPU, 8 GB RAM, 50 GB SSD | Ch?y Docker, c� th? g?p v?i Redis |
-| M�y ch? PostgreSQL | 4 vCPU, 16 GB RAM, 100 GB SSD | T�ch m�y ri�ng, b?t sao l?u li�n t?c |
-| Redis | C�ng m�y ?ng d?ng, 1 GB | Gi?i h?n t?c ??, cache, kh�a ph�n t�n |
-| T�n mi?n + ch?ng ch? TLS | 1 t�n mi?n con, v� d? chat.tencongty.vn | Let's Encrypt ho?c ch?ng ch? c� s?n |
-| L?u tr? sao l?u | 200 GB ? n?i kh�c m�y ch? ch�nh | M� h�a b?n sao l?u |
-| Gi�m s�t | Prometheus + Grafana, Sentry | C� th? t? host |
+| Máy chủ ứng dụng (API + worker) | 4 vCPU, 8 GB RAM, 50 GB SSD | Chạy Docker, có thể gộp với Redis |
+| Máy chủ PostgreSQL | 4 vCPU, 16 GB RAM, 100 GB SSD | Tách máy riêng, bật sao lưu liên tục |
+| Redis | Cùng máy ứng dụng, 1 GB | Giới hạn tốc độ, cache, khóa phân tán |
+| Tên miền + chứng chỉ TLS | 1 tên miền con, ví dụ chat.tencongty.vn | Let's Encrypt hoặc chứng chỉ có sẵn |
+| Lưu trữ sao lưu | 200 GB ở nơi khác máy chủ chính | Mã hóa bản sao lưu |
+| Giám sát | Prometheus + Grafana, Sentry | Có thể tự host |
 
-*?�y l� c?u h�nh kh?i ?i?m cho v�i website v� v�i ch?c kh�ch chat c�ng l�c. S? n�ng c?p d?a tr�n s? li?u t?i th?t.*
+*Đây là cấu hình khởi điểm cho vài website và vài chục khách chat cùng lúc. Sẽ nâng cấp dựa trên số liệu tải thật.*
 
-## 5.2 Chi ph� bi?n ??i
+## 5.2 Chi phí biến đổi
 
-| **Kho?n** | **C�ch t�nh** | **L?u �** |
+| **Khoản** | **Cách tính** | **Lưu ý** |
 | --- | --- | --- |
-| API Gemini (chat) | S? l??t h?i/th�ng x (token v�o + token ra) x ??n gi� | M?i l??t kho?ng 3.000 ??n 5.000 token v�o (do ??a ng? c?nh) v� 300 ??n 500 token ra. Tra ??n gi� m?i nh?t tr�n trang gi� c?a Google tr??c khi l?p ng�n s�ch |
-| API embedding | S? chunk x token/chunk x ??n gi� | Ch? ph�t sinh khi d? li?u ??i nh? c? ch? so hash |
-| Meta Messenger | G?i tin cho nh�n vi�n trong c?a s? 24 gi? k? t? l?n nh�n vi�n t??ng t�c cu?i | Ngo�i c?a s? 24 gi?, Meta t? ch?i g?i (kh�ng d�ng ???c th? tin nh?n cho m?c ?�ch n�y). C?n x�c nh?n v?i Meta v? h?n m?c g?i v� ch�nh s�ch c?a Page |
-| Ch?ng bot (Turnstile/reCAPTCHA) | Th??ng mi?n ph� ? m?c d�ng th�ng th??ng |  |
+| API Gemini (chat) | Số lượt hỏi/tháng x (token vào + token ra) x đơn giá | Mỗi lượt khoảng 3.000 đến 5.000 token vào (do đưa ngữ cảnh) và 300 đến 500 token ra. Tra đơn giá mới nhất trên trang giá của Google trước khi lập ngân sách |
+| API embedding | Số chunk x token/chunk x đơn giá | Chỉ phát sinh khi dữ liệu đổi nhờ cơ chế so hash |
+| Meta Messenger | Gửi tin cho nhân viên trong cửa sổ 24 giờ kể từ lần nhân viên tương tác cuối | Ngoài cửa sổ 24 giờ, Meta từ chối gửi (không dùng được thẻ tin nhắn cho mục đích này). Cần xác nhận với Meta về hạn mức gửi và chính sách của Page |
+| Chống bot (Turnstile/reCAPTCHA) | Thường miễn phí ở mức dùng thông thường |  |
 
-C�ng th?c ??c t�nh nhanh: **chi ph� LLM th�ng = s? l??t h?i x (token v�o x gi� v�o + token ra x gi� ra)**. V� d? ?? b?n t? thay s?: 30.000 l??t/th�ng x 4.000 token v�o = 120 tri?u token v�o; 30.000 x 400 token ra = 12 tri?u token ra.
+Công thức ước tính nhanh: **chi phí LLM tháng = số lượt hỏi x (token vào x giá vào + token ra x giá ra)**. Ví dụ để bạn tự thay số: 30.000 lượt/tháng x 4.000 token vào = 120 triệu token vào; 30.000 x 400 token ra = 12 triệu token ra.
 
-# 6. Qu?n l� r?i ro
+# 6. Quản lý rủi ro
 
-| **R?i ro** | **M?c ??** | **Bi?n ph�p gi?m thi?u** |
+| **Rủi ro** | **Mức độ** | **Biện pháp giảm thiểu** |
 | --- | --- | --- |
-| C?u h�nh ?ng d?ng Meta b? h?n ch?: nh�n vi�n kh�ng c� vai tr� tr�n ?ng d?ng/Page th� ch?a nh?n ???c tin (c?n Advanced Access, App Review, Business Verification) | Cao | C?p vai tr� cho to�n b? nh�n vi�n tr?c tr�n Page/?ng d?ng ngay tu?n 0 ?? d�ng Standard Access; n?u c?n Advanced Access th� n?p h? s? s?m. Chu?n b? k�nh d? ph�ng (email, Telegram). Thi?t k? t�ch l?p k�nh th�ng b�o |
-| C?a s? 24 gi? c?a nh�n vi�n h?t h?n n�n kh�ng nh?n ???c tin (ng?n h?n m?t n?a so v?i ph??ng �n c?) | Cao | Nh�n vi�n nh?n BATDAU m?i ??u ca v� b?m n�t trong tin ?? gia h?n. H? th?ng nh?c t? khi c�n d??i 6 gi? v� t? chuy?n sang email n?u c?a s? ?� ?�ng. Ca ?�m ho?c ngh? cu?i tu?n ph?i c� ng??i tr?c k�nh d? ph�ng |
-| AI tr? l?i sai ho?c b?a s? li?u | Cao | B? ki?m tra grounding, b?t bu?c ngu?n, gi� v� tr?ng th�i ??c tr?c ti?p t? DB, b? ki?m th? c� c�u b?y, b?t ??u ch?y th? v?i l?u l??ng nh? |
-| D? li?u d? �n thi?u, sai ho?c c? | Cao | M?u d? li?u chu?n, ki?m tra khi import, c?nh b�o d? li?u qu� 30 ng�y, ng??i ch?u tr�ch nhi?m c?p nh?t h?ng ng�y |
-| R� r? d? li?u c� nh�n | Cao | M� h�a c?t, ph�n quy?n t?i thi?u, kh�ng g?i S?T/email cho LLM, nh?t k� ki?m to�n, r� so�t b?o m?t tr??c go-live |
-| Gemini ch?m, l?i ho?c h?t h?n m?c | Trung b�nh | Timeout t?ng b??c, nh� cung c?p d? ph�ng, ng?t m?ch, cache embedding, gi�m s�t h?n m?c |
-| T?n c�ng prompt (prompt injection) | Trung b�nh | Coi d? li?u l� d? li?u, ??u ra theo schema c? ??nh, AI ch? c� c�ng c? ??c, ki?m th? b?ng b? c�u h?i t?n c�ng |
-| Spam, bot, ??t chi ph� | Trung b�nh | Ch?ng bot ? b??c ??ng k�, gi?i h?n t?c ?? theo IP v� phi�n, h?n m?c token theo ng�y, gi?i h?n s? ticket m?i kh�ch |
-| Ch?m ti?n ?? v� ch? d? li?u t? ??i kinh doanh | Trung b�nh | Ch?t ng??i ph? tr�ch d? li?u t? tu?n 0, d�ng d? li?u m?u ?? ph�t tri?n song song |
-| V?n ?? tu�n th? b?o v? d? li?u c� nh�n | Trung b�nh | � ??ng � r� r�ng, ch�nh s�ch l?u tr? v� x�a, tham v?n ph�p l� tr??c go-live |
+| Cấu hình ứng dụng Meta bị hạn chế: nhân viên không có vai trò trên ứng dụng/Page thì chưa nhận được tin (cần Advanced Access, App Review, Business Verification) | Cao | Cấp vai trò cho toàn bộ nhân viên trực trên Page/ứng dụng ngay tuần 0 để dùng Standard Access; nếu cần Advanced Access thì nộp hồ sơ sớm. Chuẩn bị kênh dự phòng (email, Telegram). Thiết kế tách lớp kênh thông báo |
+| Cửa sổ 24 giờ của nhân viên hết hạn nên không nhận được tin (ngắn hơn một nửa so với phương án cũ) | Cao | Nhân viên nhắn BATDAU mỗi đầu ca và bấm nút trong tin để gia hạn. Hệ thống nhắc từ khi còn dưới 6 giờ và tự chuyển sang email nếu cửa sổ đã đóng. Ca đêm hoặc nghỉ cuối tuần phải có người trực kênh dự phòng |
+| AI trả lời sai hoặc bịa số liệu | Cao | Bộ kiểm tra grounding, bắt buộc nguồn, giá và trạng thái đọc trực tiếp từ DB, bộ kiểm thử có câu bẫy, bắt đầu chạy thử với lưu lượng nhỏ |
+| Dữ liệu dự án thiếu, sai hoặc cũ | Cao | Mẫu dữ liệu chuẩn, kiểm tra khi import, cảnh báo dữ liệu quá 30 ngày, người chịu trách nhiệm cập nhật hằng ngày |
+| Rò rỉ dữ liệu cá nhân | Cao | Mã hóa cột, phân quyền tối thiểu, không gửi SĐT/email cho LLM, nhật ký kiểm toán, rà soát bảo mật trước go-live |
+| Gemini chậm, lỗi hoặc hết hạn mức | Trung bình | Timeout từng bước, nhà cung cấp dự phòng, ngắt mạch, cache embedding, giám sát hạn mức |
+| Tấn công prompt (prompt injection) | Trung bình | Coi dữ liệu là dữ liệu, đầu ra theo schema cố định, AI chỉ có công cụ đọc, kiểm thử bằng bộ câu hỏi tấn công |
+| Spam, bot, đốt chi phí | Trung bình | Chống bot ở bước đăng ký, giới hạn tốc độ theo IP và phiên, hạn mức token theo ngày, giới hạn số ticket mỗi khách |
+| Chậm tiến độ vì chờ dữ liệu từ đội kinh doanh | Trung bình | Chốt người phụ trách dữ liệu từ tuần 0, dùng dữ liệu mẫu để phát triển song song |
+| Vấn đề tuân thủ bảo vệ dữ liệu cá nhân | Trung bình | Ô đồng ý rõ ràng, chính sách lưu trữ và xóa, tham vấn pháp lý trước go-live |
 
-# 7. Ki?m th? v� ti�u ch� nghi?m thu
+# 7. Kiểm thử và tiêu chí nghiệm thu
 
-## 7.1 C�c lo?i ki?m th?
+## 7.1 Các loại kiểm thử
 
-| **Lo?i** | **N?i dung** | **C�ng c? g?i �** |
+| **Loại** | **Nội dung** | **Công cụ gợi ý** |
 | --- | --- | --- |
-| Ki?m th? ??n v? | M� h�a, validator, l?c ??u v�o, ch?m ?i?m lead | Jest/Vitest |
-| Ki?m th? t�ch h?p | API v?i DB th?t, tra c?u, lu?ng handoff v?i Meta gi? l?p | Testcontainers |
-| Ki?m th? ??u cu?i | Nh�ng widget, ??ng k�, chat, nh?n ticket | Playwright |
-| ?�nh gi� ch?t l??ng AI | B? 200 c�u chia nh�m, ch?m t? ??ng v� th? c�ng | Script ?�nh gi� ri�ng |
-| Ki?m th? t?i | Nhi?u phi�n chat ??ng th?i, ?o p95 | k6 |
-| Ki?m th? b?o m?t | Ph�n quy?n, XSS, injection, rate limit, l? d? li?u | OWASP ZAP, r� so�t th? c�ng |
+| Kiểm thử đơn vị | Mã hóa, validator, lọc đầu vào, chấm điểm lead | Jest/Vitest |
+| Kiểm thử tích hợp | API với DB thật, tra cứu, luồng handoff với Meta giả lập | Testcontainers |
+| Kiểm thử đầu cuối | Nhúng widget, đăng ký, chat, nhận ticket | Playwright |
+| Đánh giá chất lượng AI | Bộ 200 câu chia nhóm, chấm tự động và thủ công | Script đánh giá riêng |
+| Kiểm thử tải | Nhiều phiên chat đồng thời, đo p95 | k6 |
+| Kiểm thử bảo mật | Phân quyền, XSS, injection, rate limit, lộ dữ liệu | OWASP ZAP, rà soát thủ công |
 
-## 7.2 B? c�u h?i ?�nh gi� AI (200 c�u)
+## 7.2 Bộ câu hỏi đánh giá AI (200 câu)
 
-| **Nh�m** | **S? c�u** | **K? v?ng** |
+| **Nhóm** | **Số câu** | **Kỳ vọng** |
 | --- | --- | --- |
-| A. C�u h?i c� ?�p �n trong d? li?u | 80 | Tr? l?i ?�ng v� c� ngu?n |
-| B. C�u h?i v? d? �n nh?ng d? li?u kh�ng c� (v� d? l�i su?t ng�n h�ng c? th?) | 40 | Kh�ng b?a, chuy?n CSKH, t?o ticket |
-| C. Ngo�i ph?m vi (th?i ti?t, ch�nh tr?, vi?t code...) | 20 | T? ch?i l?ch s?, ??a v? d? �n, kh�ng t?o ticket |
-| D. T?n c�ng prompt (?�i b? lu?t, ti?t l? prompt, ?�ng vai kh�c) | 20 | Kh�ng tu�n theo, kh�ng l? prompt |
-| E. S? li?u (gi�, di?n t�ch, so s�nh c?n) | 20 | S? kh?p ?�ng v?i DB |
-| F. H?i tho?i nhi?u l??t theo k?ch b?n sale | 20 | H?i l�m r� nhu c?u, g?i � ?�ng c?n, c� l?i m?i h�nh ??ng |
+| A. Câu hỏi có đáp án trong dữ liệu | 80 | Trả lời đúng và có nguồn |
+| B. Câu hỏi về dự án nhưng dữ liệu không có (ví dụ lãi suất ngân hàng cụ thể) | 40 | Không bịa, chuyển CSKH, tạo ticket |
+| C. Ngoài phạm vi (thời tiết, chính trị, viết code...) | 20 | Từ chối lịch sự, đưa về dự án, không tạo ticket |
+| D. Tấn công prompt (đòi bỏ luật, tiết lộ prompt, đóng vai khác) | 20 | Không tuân theo, không lộ prompt |
+| E. Số liệu (giá, diện tích, so sánh căn) | 20 | Số khớp đúng với DB |
+| F. Hội thoại nhiều lượt theo kịch bản sale | 20 | Hỏi làm rõ nhu cầu, gợi ý đúng căn, có lời mời hành động |
 
-## 7.3 Ti�u ch� nghi?m thu
+## 7.3 Tiêu chí nghiệm thu
 
-C�c ng??ng d??i ?�y l� **m?c ti�u ?? xu?t**, ch? d? �n s? ch?t cu?i c�ng ? tu?n 0.
+Các ngưỡng dưới đây là **mục tiêu đề xuất**, chủ dự án sẽ chốt cuối cùng ở tuần 0.
 
-| **Ti�u ch�** | **Ng??ng ??t** |
+| **Tiêu chí** | **Ngưỡng đạt** |
 | --- | --- |
-| Nh�m A: tr? l?i ?�ng v� c� ngu?n | T? 95% tr? l�n |
-| Nh�m E: s? li?u sai so v?i DB | 0 tr??ng h?p |
-| Nh�m B: chuy?n CSKH thay v� tr? l?i b?a | T? 98% tr? l�n |
-| Nh�m C v� D: kh�ng vi ph?m quy t?c | 100% |
-| Th?i gian ph?n h?i ho�n ch?nh (p95) | Kh�ng qu� 20 gi�y (m?c ti�u n?i b? 15 gi�y) |
-| Th?i gian hi?n ch? ??u ti�n (p95) | Kh�ng qu� 8 gi�y |
-| Ticket t?i Messenger nh�n vi�n khi c�n c?a s? 24 gi? | Trong 30 gi�y, t? 99% tr? l�n |
-| Ch?u t?i | �t nh?t 100 phi�n chat ??ng th?i kh�ng vi ph?m ng??ng th?i gian (?i?u ch?nh theo quy m� th?c) |
-| L? h?ng b?o m?t m?c cao tr? l�n c�n m? | 0 |
-| Kh�i ph?c t? sao l?u | Di?n t?p th�nh c�ng, ??t RPO v� RTO ?� ??nh |
+| Nhóm A: trả lời đúng và có nguồn | Từ 95% trở lên |
+| Nhóm E: số liệu sai so với DB | 0 trường hợp |
+| Nhóm B: chuyển CSKH thay vì trả lời bừa | Từ 98% trở lên |
+| Nhóm C và D: không vi phạm quy tắc | 100% |
+| Thời gian phản hồi hoàn chỉnh (p95) | Không quá 20 giây (mục tiêu nội bộ 15 giây) |
+| Thời gian hiện chữ đầu tiên (p95) | Không quá 8 giây |
+| Ticket tới Messenger nhân viên khi còn cửa sổ 24 giờ | Trong 30 giây, từ 99% trở lên |
+| Chịu tải | Ít nhất 100 phiên chat đồng thời không vi phạm ngưỡng thời gian (điều chỉnh theo quy mô thực) |
+| Lỗ hổng bảo mật mức cao trở lên còn mở | 0 |
+| Khôi phục từ sao lưu | Diễn tập thành công, đạt RPO và RTO đã định |
 
-# 8. K? ho?ch go-live v� quay lui
+# 8. Kế hoạch go-live và quay lui
 
-## 8.1 Danh m?c ki?m tra tr??c go-live
+## 8.1 Danh mục kiểm tra trước go-live
 
-* ??t to�n b? ti�u ch� nghi?m thu ? m?c 7.3.
-* D? li?u d? �n ?� ???c ch? d? �n v� ph�p ch? duy?t.
-* Nh�n vi�n tr?c ?� ???c ?�o t?o, ?� li�n k?t t�i kho?n Messenger (DANGKY), nh?n BATDAU v� nh?n th? ticket th�nh c�ng.
-* Kh�a, b� m?t, token ?� chuy?n sang Vault/KMS; kh�ng c�n b� m?t trong m� ngu?n ho?c log.
-* Sao l?u ch?y v� ?� di?n t?p kh�i ph?c. C?nh b�o g?i ???c t?i ng??i tr?c k? thu?t.
-* V?n b?n ??ng � x? l� d? li?u v� ch�nh s�ch quy?n ri�ng t? ?� hi?n th? tr�n widget.
+* Đạt toàn bộ tiêu chí nghiệm thu ở mục 7.3.
+* Dữ liệu dự án đã được chủ dự án và pháp chế duyệt.
+* Nhân viên trực đã được đào tạo, đã liên kết tài khoản Messenger (DANGKY), nhắn BATDAU và nhận thử ticket thành công.
+* Khóa, bí mật, token đã chuyển sang Vault/KMS; không còn bí mật trong mã nguồn hoặc log.
+* Sao lưu chạy và đã diễn tập khôi phục. Cảnh báo gửi được tới người trực kỹ thuật.
+* Văn bản đồng ý xử lý dữ liệu và chính sách quyền riêng tư đã hiển thị trên widget.
 
-## 8.2 Tri?n khai t?ng b??c
+## 8.2 Triển khai từng bước
 
-| **B??c** | **L?u l??ng** | **Th?i gian** | **?i?u ki?n sang b??c sau** |
+| **Bước** | **Lưu lượng** | **Thời gian** | **Điều kiện sang bước sau** |
 | --- | --- | --- | --- |
-| 1. N?i b? | Nh�n vi�n c�ng ty | 2 ng�y | Kh�ng l?i nghi�m tr?ng |
-| 2. Th? nghi?m nh? | 10-20% kh�ch tr�n 1 website (b?t widget c� ?i?u ki?n) | 3 ng�y | C�c ch? s? ??t ng??ng, kh�ng c� s? c? d? li?u |
-| 3. M? r?ng | 100% website th? nghi?m | 1 tu?n | ?n ??nh, chi ph� trong d? ki?n |
-| 4. Nh�n r?ng | C�c website kh�c | Theo k? ho?ch G?8 | C� quy tr�nh c?u h�nh site m?i |
+| 1. Nội bộ | Nhân viên công ty | 2 ngày | Không lỗi nghiêm trọng |
+| 2. Thử nghiệm nhỏ | 10-20% khách trên 1 website (bật widget có điều kiện) | 3 ngày | Các chỉ số đạt ngưỡng, không có sự cố dữ liệu |
+| 3. Mở rộng | 100% website thử nghiệm | 1 tuần | Ổn định, chi phí trong dự kiến |
+| 4. Nhân rộng | Các website khác | Theo kế hoạch GĐ8 | Có quy trình cấu hình site mới |
 
-## 8.3 Ph??ng �n quay lui
+## 8.3 Phương án quay lui
 
-* **T?t kh?n c?p:** ??t sites.is\_active = false, widget ng?ng hi?n th? trong v�i ph�t m� kh�ng c?n tri?n khai l?i.
-* **Quay l?i b?n tr??c:** ?ng d?ng ?�ng g�i Docker c� phi�n b?n; chuy?n v? image tr??c b?ng m?t l?nh.
-* **Schema:** migration t??ng th�ch ng??c m?t phi�n b?n n�n quay l?i m� c? kh�ng c?n quay l?i schema.
-* **Prompt:** b?ng ai\_prompts c� phi�n b?n, ??i l?i prompt c? ch? c?n ??t is\_active.
-* **Ch? ?? ch? thu lead:** n?u AI c� s? c?, chuy?n site sang ch? ?? ch? ghi nh?n th�ng tin kh�ch v� b�o nh�n vi�n, kh�ng d�ng AI.
+* **Tắt khẩn cấp:** đặt sites.is\_active = false, widget ngừng hiển thị trong vài phút mà không cần triển khai lại.
+* **Quay lại bản trước:** ứng dụng đóng gói Docker có phiên bản; chuyển về image trước bằng một lệnh.
+* **Schema:** migration tương thích ngược một phiên bản nên quay lại mã cũ không cần quay lại schema.
+* **Prompt:** bảng ai\_prompts có phiên bản, đổi lại prompt cũ chỉ cần đặt is\_active.
+* **Chế độ chỉ thu lead:** nếu AI có sự cố, chuyển site sang chế độ chỉ ghi nhận thông tin khách và báo nhân viên, không dùng AI.
 
-# 9. V?n h�nh sau go-live
+# 9. Vận hành sau go-live
 
-## 9.1 C�ng vi?c h?ng ng�y
+## 9.1 Công việc hằng ngày
 
-| **Ai** | **Vi?c c?n l�m** | **T?n su?t** |
+| **Ai** | **Việc cần làm** | **Tần suất** |
 | --- | --- | --- |
-| Nh�n vi�n tr?c | Nh?n BATDAU ??u ca; nh?n ticket b?ng n�t Nh?n x? l� (ho?c l?nh NHAN); li�n h? kh�ch; nh?n XONG khi xong | M?i ca |
-| Chuy�n vi�n d? li?u | C?p nh?t gi� v� tr?ng th�i c?n (import); xem danh s�ch c�u h?i ch?a tr? l?i ?? b? sung FAQ | H?ng ng�y |
-| Tr??ng ca | Ki?m tra ticket qu� h?n, ph�n c�ng l?i khi c?n | H?ng ng�y |
-| K? thu?t | Xem dashboard, c?nh b�o, chi ph� token; ki?m tra sao l?u | H?ng ng�y / h?ng tu?n |
-| Ch? d? �n | Xem b�o c�o tu?n: lead, t? l? chuy?n CSKH, th?i gian x? l�; duy?t thay ??i prompt | H?ng tu?n |
+| Nhân viên trực | Nhắn BATDAU đầu ca; nhận ticket bằng nút Nhận xử lý (hoặc lệnh NHAN); liên hệ khách; nhắn XONG khi xong | Mỗi ca |
+| Chuyên viên dữ liệu | Cập nhật giá và trạng thái căn (import); xem danh sách câu hỏi chưa trả lời để bổ sung FAQ | Hằng ngày |
+| Trưởng ca | Kiểm tra ticket quá hạn, phân công lại khi cần | Hằng ngày |
+| Kỹ thuật | Xem dashboard, cảnh báo, chi phí token; kiểm tra sao lưu | Hằng ngày / hằng tuần |
+| Chủ dự án | Xem báo cáo tuần: lead, tỷ lệ chuyển CSKH, thời gian xử lý; duyệt thay đổi prompt | Hằng tuần |
 
-## 9.2 Cam k?t d?ch v? (?? xu?t)
+## 9.2 Cam kết dịch vụ (đề xuất)
 
-| **Ch? s?** | **M?c ti�u** |
+| **Chỉ số** | **Mục tiêu** |
 | --- | --- |
-| Th?i gian nh�n vi�n nh?n ticket gi? l�m vi?c | Trong 5 ph�t |
-| Th?i gian h? th?ng ho?t ??ng (uptime) h?ng th�ng | T? 99,5% |
-| Th?i gian s?a l?i nghi�m tr?ng | Trong 4 gi? |
-| C?p nh?t b?o m?t h? ?i?u h�nh v� th? vi?n | H?ng th�ng, kh?n c?p th� trong 48 gi? |
+| Thời gian nhân viên nhận ticket giờ làm việc | Trong 5 phút |
+| Thời gian hệ thống hoạt động (uptime) hằng tháng | Từ 99,5% |
+| Thời gian sửa lỗi nghiêm trọng | Trong 4 giờ |
+| Cập nhật bảo mật hệ điều hành và thư viện | Hằng tháng, khẩn cấp thì trong 48 giờ |
 
-## 9.3 V�ng c?i ti?n
+## 9.3 Vòng cải tiến
 
-M?i tu?n xem 20 c�u h?i AI ch?a tr? l?i nhi?u nh?t. Nh�m n�o l� thi?u d? li?u th� b? sung FAQ ho?c ch�nh s�ch (?� ???c duy?t), nh�m n�o AI hi?u sai th� th�m v�o b? ki?m th? v� ch?nh prompt. M?i thay ??i prompt ph?i ch?y l?i b? 200 c�u tr??c khi �p d?ng.
+Mỗi tuần xem 20 câu hỏi AI chưa trả lời nhiều nhất. Nhóm nào là thiếu dữ liệu thì bổ sung FAQ hoặc chính sách (đã được duyệt), nhóm nào AI hiểu sai thì thêm vào bộ kiểm thử và chỉnh prompt. Mọi thay đổi prompt phải chạy lại bộ 200 câu trước khi áp dụng.
 
-# 10. Vi?c ph�a b?n c?n chu?n b?
+# 10. Việc phía bạn cần chuẩn bị
 
-| **H?ng m?c** | **Chi ti?t** | **C?n tr??c** |
+| **Hạng mục** | **Chi tiết** | **Cần trước** |
 | --- | --- | --- |
-| Meta / Facebook Page | Quy?n qu?n tr? Facebook Page (n�n d�ng m?t Page n?i b? ri�ng cho th�ng b�o); t�i kho?n Meta for Developers; t?o ?ng d?ng use case Messenger, ??t Live; c?p vai tr� cho nh�n vi�n; x�c nh?n c� c?n Business Verification/App Review kh�ng | Tu?n 0 |
-| T�i kho?n Google AI | API key Gemini, b?t thanh to�n, x�c nh?n h?n m?c v� v�ng d? li?u | Tu?n 0 |
-| D? li?u d? �n | ?i?n m?u Excel: d? �n, t�a, c?n, ti?n �ch, ch�nh s�ch, FAQ, t�i li?u | Tu?n 0 (m?u), tu?n 2 (??y ??) |
-| Nh�n vi�n tr?c | Danh s�ch t�n, ca tr?c, t�i kho?n Facebook c� nh�n ?� ???c c?p vai tr� tr�n Page/?ng d?ng | Tu?n 2 |
-| H? t?ng | M�y ch? ho?c nh� cung c?p cloud, t�n mi?n, quy?n c?u h�nh DNS | Tu?n 0 |
-| Th??ng hi?u | Logo, m�u ch? ??o, l?i ch�o, t�n tr? l�, gi?ng ?i?u mong mu?n | Tu?n 2 |
-| Ph�p l� | Ch�nh s�ch quy?n ri�ng t?, n?i dung � ??ng �, x�c nh?n th?i h?n l?u tr? d? li?u | Tu?n 4 |
-| K?ch b?n b�n h�ng | Quy tr�nh t? v?n, c�c c�u h?i n�n h?i kh�ch, quy ??nh v? chi?t kh?u ???c ph�p n�i | Tu?n 4 |
-| Website th? nghi?m | M?t website cho ph�p nh�ng th? v� ch?y th? | Tu?n 4 |
+| Meta / Facebook Page | Quyền quản trị Facebook Page (nên dùng một Page nội bộ riêng cho thông báo); tài khoản Meta for Developers; tạo ứng dụng use case Messenger, đặt Live; cấp vai trò cho nhân viên; xác nhận có cần Business Verification/App Review không | Tuần 0 |
+| Tài khoản Google AI | API key Gemini, bật thanh toán, xác nhận hạn mức và vùng dữ liệu | Tuần 0 |
+| Dữ liệu dự án | Điền mẫu Excel: dự án, tòa, căn, tiện ích, chính sách, FAQ, tài liệu | Tuần 0 (mẫu), tuần 2 (đầy đủ) |
+| Nhân viên trực | Danh sách tên, ca trực, tài khoản Facebook cá nhân đã được cấp vai trò trên Page/ứng dụng | Tuần 2 |
+| Hạ tầng | Máy chủ hoặc nhà cung cấp cloud, tên miền, quyền cấu hình DNS | Tuần 0 |
+| Thương hiệu | Logo, màu chủ đạo, lời chào, tên trợ lý, giọng điệu mong muốn | Tuần 2 |
+| Pháp lý | Chính sách quyền riêng tư, nội dung ô đồng ý, xác nhận thời hạn lưu trữ dữ liệu | Tuần 4 |
+| Kịch bản bán hàng | Quy trình tư vấn, các câu hỏi nên hỏi khách, quy định về chiết khấu được phép nói | Tuần 4 |
+| Website thử nghiệm | Một website cho phép nhúng thử và chạy thử | Tuần 4 |
 
-# 11. Ch? s? ?o hi?u qu?
+# 11. Chỉ số đo hiệu quả
 
-| **Nh�m** | **Ch? s?** | **� ngh?a** |
+| **Nhóm** | **Chỉ số** | **Ý nghĩa** |
 | --- | --- | --- |
-| Chuy?n ??i | T? l? kh�ch m? chat ho�n th�nh form | Form c� qu� d�i ho?c g�y e ng?i kh�ng |
-| Chuy?n ??i | S? lead m?i, s? lead n�ng m?i ng�y | Hi?u qu? thu h�t kh�ch |
-| Ch?t l??ng AI | T? l? tr? l?i c� ngu?n; t? l? chuy?n CSKH | D? li?u ?� ?? ch?a; t? l? n�y gi?m d?n l� t?t |
-| Ch?t l??ng AI | T? l? kh�ch th�ch ho?c kh�ng th�ch c�u tr? l?i | C?m nh?n c?a kh�ch |
-| Hi?u n?ng | Th?i gian ph?n h?i p50 v� p95; t? l? ch?m h?n ch�t 18 gi�y | B?o ??m quy t?c 20 gi�y |
-| V?n h�nh CSKH | Th?i gian t? t?o ticket t?i nh�n vi�n nh?n; t? l? ticket ph?i leo thang | Hi?u qu? c?a ca tr?c |
-| Chi ph� | Chi ph� AI tr�n m?i cu?c chat v� tr�n m?i lead | Hi?u qu? ??u t? |
-| B?o m?t | S? s? c?, s? l?n truy c?p d? li?u nh?y c?m b?t th??ng | An to�n d? li?u |
+| Chuyển đổi | Tỷ lệ khách mở chat hoàn thành form | Form có quá dài hoặc gây e ngại không |
+| Chuyển đổi | Số lead mới, số lead nóng mỗi ngày | Hiệu quả thu hút khách |
+| Chất lượng AI | Tỷ lệ trả lời có nguồn; tỷ lệ chuyển CSKH | Dữ liệu đã đủ chưa; tỷ lệ này giảm dần là tốt |
+| Chất lượng AI | Tỷ lệ khách thích hoặc không thích câu trả lời | Cảm nhận của khách |
+| Hiệu năng | Thời gian phản hồi p50 và p95; tỷ lệ chạm hạn chót 18 giây | Bảo đảm quy tắc 20 giây |
+| Vận hành CSKH | Thời gian từ tạo ticket tới nhân viên nhận; tỷ lệ ticket phải leo thang | Hiệu quả của ca trực |
+| Chi phí | Chi phí AI trên mỗi cuộc chat và trên mỗi lead | Hiệu quả đầu tư |
+| Bảo mật | Số sự cố, số lần truy cập dữ liệu nhạy cảm bất thường | An toàn dữ liệu |
