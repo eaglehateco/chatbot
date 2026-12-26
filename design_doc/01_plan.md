@@ -240,7 +240,7 @@ Số ngày công là **ước tính ban đầu** để lập kế hoạch; sẽ 
 
 | **Thành phần** | **Cấu hình gợi ý** | **Ghi chú** |
 | --- | --- | --- |
-| Máy chủ ứng dụng (API + worker) | 4 vCPU, 8 GB RAM, 50 GB SSD | Chạy Docker, có thể gộp với Redis |
+| Máy chủ ứng dụng (API + worker) | 4 vCPU, 8 GB RAM, 50 GB SSD | Chạy trực tiếp (systemd + Nginx, không Docker), có thể gộp với Redis |
 | Máy chủ PostgreSQL | 4 vCPU, 16 GB RAM, 100 GB SSD | Tách máy riêng, bật sao lưu liên tục |
 | Redis | Cùng máy ứng dụng, 1 GB | Giới hạn tốc độ, cache, khóa phân tán |
 | Tên miền + chứng chỉ TLS | 1 tên miền con, ví dụ chat.tencongty.vn | Let's Encrypt hoặc chứng chỉ có sẵn |
@@ -282,7 +282,7 @@ Công thức ước tính nhanh: **chi phí LLM tháng = số lượt hỏi x (t
 | **Loại** | **Nội dung** | **Công cụ gợi ý** |
 | --- | --- | --- |
 | Kiểm thử đơn vị | Mã hóa, validator, lọc đầu vào, chấm điểm lead | Jest/Vitest |
-| Kiểm thử tích hợp | API với DB thật, tra cứu, luồng handoff với Meta giả lập | Testcontainers |
+| Kiểm thử tích hợp | API với DB thật, tra cứu, luồng handoff với Meta giả lập | Postgres/Redis cài sẵn trên máy |
 | Kiểm thử đầu cuối | Nhúng widget, đăng ký, chat, nhận ticket | Playwright |
 | Đánh giá chất lượng AI | Bộ 200 câu chia nhóm, chấm tự động và thủ công | Script đánh giá riêng |
 | Kiểm thử tải | Nhiều phiên chat đồng thời, đo p95 | k6 |
@@ -339,7 +339,7 @@ Các ngưỡng dưới đây là **mục tiêu đề xuất**, chủ dự án s�
 ## 8.3 Phương án quay lui
 
 * **Tắt khẩn cấp:** đặt sites.is\_active = false, widget ngừng hiển thị trong vài phút mà không cần triển khai lại.
-* **Quay lại bản trước:** ứng dụng đóng gói Docker có phiên bản; chuyển về image trước bằng một lệnh.
+* **Quay lại bản trước: mỗi bản phát hành nằm trong thư mục riêng có phiên bản; chuyển về bản trước bằng một lệnh đổi liên kết và khởi động lại dịch vụ.**
 * **Schema:** migration tương thích ngược một phiên bản nên quay lại mã cũ không cần quay lại schema.
 * **Prompt:** bảng ai\_prompts có phiên bản, đổi lại prompt cũ chỉ cần đặt is\_active.
 * **Chế độ chỉ thu lead:** nếu AI có sự cố, chuyển site sang chế độ chỉ ghi nhận thông tin khách và báo nhân viên, không dùng AI.

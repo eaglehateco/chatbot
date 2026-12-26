@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend/DevSecOps.
 **Phụ thuộc:** T06, T09, T10, T11 (module đã tồn tại để gắn chỉ số và rà soát).
 **Sở hữu:** `apps/api/src/common/{observability,security}/`, `apps/worker/src/jobs/retention/`, `ops/monitoring/`, `docs/security/`.
-**Đọc thêm:** tài liệu 03 mục 10, 11, 12; tài liệu 02 mục 7 (bảo mật dữ liệu, thời hạn lưu trữ).
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 10, 11, 12; tài liệu `design_doc\02_design_db.md`  mục 7 (bảo mật dữ liệu, thời hạn lưu trữ).
 
 ## 1. Mục tiêu
 Hệ thống **quan sát được** (biết chậm ở đâu, tốn bao nhiêu, ticket có tồn đọng không), **cứng** về bảo mật cơ bản (header, CORS, giới hạn, quyền DB, log sạch PII), và có cơ chế **xóa/ẩn danh dữ liệu** theo thời hạn và theo yêu cầu của khách.
@@ -22,7 +22,7 @@ Hệ thống **quan sát được** (biết chậm ở đâu, tốn bao nhiêu, 
 
 ### 2.2 Dashboard và cảnh báo (`ops/monitoring/`)
 - `grafana/dashboards/*.json`: (1) Tổng quan chat (p50/p95 thời gian, tỷ lệ handoff theo lý do, chạm hạn chót), (2) AI (token, lỗi theo provider, trạng thái ngắt mạch, chi phí ước tính), (3) CSKH/Messenger (độ trễ báo, ticket tồn đọng, cửa sổ 24 giờ, lỗi gửi), (4) Hàng đợi & hạ tầng.
-- `prometheus/alerts.yml` theo bảng tài liệu 03 mục 12.2: p95 > 15s trong 10 phút; > 5% chạm 18s; lỗi nhà cung cấp AI > 10%/5 phút hoặc mạch mở; gửi Messenger thất bại > 5%/15 phút hoặc Page token không hợp lệ; có ticket quá hạn leo thang chưa ai nhận; outbox > 100 chờ hoặc có `dead`; token LLM trong ngày > 80% hạn mức (đọc từ env); đột biến chữ ký webhook sai; **không có nhân viên đang trực nào còn cửa sổ hợp lệ** (nghiêm trọng). Kèm `severity`, `summary`, `runbook` link tới `docs/runbook.md` (mục tương ứng).
+- `prometheus/alerts.yml` theo bảng tài liệu `design_doc\03_design_system.md`  mục 12.2: p95 > 15s trong 10 phút; > 5% chạm 18s; lỗi nhà cung cấp AI > 10%/5 phút hoặc mạch mở; gửi Messenger thất bại > 5%/15 phút hoặc Page token không hợp lệ; có ticket quá hạn leo thang chưa ai nhận; outbox > 100 chờ hoặc có `dead`; token LLM trong ngày > 80% hạn mức (đọc từ env); đột biến chữ ký webhook sai; **không có nhân viên đang trực nào còn cửa sổ hợp lệ** (nghiêm trọng). Kèm `severity`, `summary`, `runbook` link tới `docs/runbook.md` (mục tương ứng).
 - Kiểm tra cú pháp bằng `promtool check rules` (trong CI nếu có, hoặc script).
 
 ### 2.3 Log và truy vết
@@ -33,12 +33,12 @@ Hệ thống **quan sát được** (biết chậm ở đâu, tốn bao nhiêu, 
 ### 2.4 Củng cố bảo mật HTTP
 - Header: `Content-Security-Policy` chặt cho các phản hồi của API (JSON: `default-src 'none'; frame-ancestors 'none'`), `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy` phù hợp; tắt `X-Powered-By`.
 - CORS toàn cục chỉ cho origin của site đã đăng ký (tái dùng SiteGuard; không có `*`). Có test từng endpoint công khai.
-- Giới hạn: kích thước body (64 KB; webhook 64 KB), số header, timeout kết nối/headers (chống slowloris), `maxParamLength`, số kết nối SSE đồng thời mỗi IP (ví dụ 10) và tổng.
+- Giới hạn: kích thước body (64 KB; riêng `/webhooks/meta` 256 KB, khớp T10), số header, timeout kết nối/headers (chống slowloris), `maxParamLength`, số kết nối SSE đồng thời mỗi IP (ví dụ 10) và tổng.
 - Chống lạm dụng: danh sách chặn IP/site tạm thời qua Redis (`blocklist`), có lệnh vận hành `pnpm ops:block <ip> <phút>`.
 - `pnpm audit` + `gitleaks` + Trivy **chạy trong CI**: nếu T15 chưa làm, bạn viết các bước vào `.github/workflows/security.yml` và đảm bảo chạy được cục bộ (T15 hợp nhất).
-- Rà soát quyền DB: test tự động kết nối bằng từng role và xác nhận **ma trận quyền** đúng như tài liệu 02 mục 7.3 (đọc `information_schema` và thử thao tác bị cấm).
+- Rà soát quyền DB: test tự động kết nối bằng từng role và xác nhận **ma trận quyền** đúng như tài liệu `design_doc\02_design_db.md`  mục 7.3 (đọc `information_schema` và thử thao tác bị cấm).
 - Rà soát cấu hình cookie, JWT (cấm `alg=none`, bắt buộc `kid`), thời gian sống, xoay khóa; hướng dẫn xoay khóa JWT/khóa mã hóa từng bước trong `docs/security/key-rotation.md` (kèm lệnh `pnpm ops:reencrypt` mã hóa lại cột `*_enc` theo lô, an toàn khi chạy lại, có `--dry-run`, có tiến độ).
-- Tài liệu `docs/security/threat-checklist.md`: từng dòng bảng đe dọa tài liệu 03 mục 10.1 -> biện pháp đã cài đặt -> **test chứng minh** (đường dẫn file test).
+- Tài liệu `docs/security/threat-checklist.md`: từng dòng bảng đe dọa tài liệu `design_doc\03_design_system.md`  mục 10.1 -> biện pháp đã cài đặt -> **test chứng minh** (đường dẫn file test).
 
 ### 2.5 Lưu trữ và ẩn danh dữ liệu (`jobs/retention/`)
 - Job hằng ngày (đăng ký vào runner T04, chạy ngoài giờ cao điểm), cấu hình bằng env (`RETENTION_MESSAGES_MONTHS=24`, `RETENTION_CUSTOMER_MONTHS=24`, `RETENTION_AUDIT_MONTHS=24`, `RETENTION_META_EVENTS_DAYS=90`, `RETENTION_OUTBOX_DONE_DAYS=30`):

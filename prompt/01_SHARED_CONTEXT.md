@@ -15,7 +15,38 @@
 3. Phản hồi cho khách không quá 20 giây. Hạn chót tổng **18 giây** bằng `AbortController`, truyền `AbortSignal` xuống mọi lời gọi ngoài. Quá hạn: câu dự phòng + ticket `timeout`.
 
 ## 3. Công nghệ (bắt buộc, không tự đổi)
-Node.js 20 LTS trở lên, pnpm workspace, TypeScript `strict`. NestJS + Fastify (api, worker). Preact + Vite (widget). PostgreSQL 16 + pgvector (>= 0.7), Redis 7. Truy vấn DB bằng `pg` (node-postgres) hoặc Kysely; migration SQL thuần (`node-pg-migrate`). Validate bằng `zod`. Log bằng `pino`. Test: Vitest, Testcontainers, Playwright, k6. Không dùng ORM che SQL/pgvector. Không thêm thư viện lớn khi không cần; nếu cần thêm, nêu lý do trong báo cáo.
+Node.js 20 LTS trở lên, pnpm workspace, TypeScript `strict`. NestJS + Fastify (api, worker). Preact + Vite (widget). PostgreSQL 16 + pgvector (>= 0.7), Redis 7. Truy vấn DB bằng `pg` (node-postgres) hoặc Kysely; migration SQL thuần (`node-pg-migrate`). Validate bằng `zod`. Log bằng `pino`. Test: Vitest (DB/Redis local qua `@app/test-infra`), Playwright, k6. **Không dùng Docker.** Không dùng ORM che SQL/pgvector. Không thêm thư viện lớn khi không cần; nếu cần thêm, nêu lý do trong báo cáo.
+
+## 3b. HẠ TẦNG CỤC BỘ: PostgreSQL và Redis ĐÃ CÀI SẴN trên máy dev (bắt buộc đọc)
+Chủ dự án đã có PostgreSQL và Redis chạy sẵn trên máy local (cài trực tiếp trên hệ điều hành). **Mọi agent dùng hai dịch vụ này cho cả phát triển và test; không dựng DB/Redis khác.**
+
+**Dự án KHÔNG dùng Docker ở bất kỳ khâu nào** (phát triển, test, CI, staging, production): không Dockerfile, không docker compose, không devcontainer, không Testcontainers. Mọi thứ cài và chạy trực tiếp trên hệ điều hành. Nếu một thư viện/công cụ đòi Docker thì chọn cách khác hoặc dừng và hỏi.
+
+**Yêu cầu phía Postgres local (agent chỉ kiểm tra bằng `pnpm infra:check`, không tự cài đè):** phiên bản >= 16; có sẵn (cài ở mức hệ điều hành) các extension `vector` (pgvector >= 0.7), `unaccent`, `pg_trgm`, `pgcrypto`; lắng nghe `127.0.0.1` (không mở ra mạng ngoài). **Redis:** >= 7, chỉ lắng nghe `127.0.0.1`, nên bật mật khẩu (`requirepass`/ACL).
+
+**Biến môi trường (đặt trong `.env.local`, đã `.gitignore`; `.env.example` chỉ chứa placeholder):**
+| Biến | Dùng cho | Ghi chú |
+|---|---|---|
+| `LOCAL_PG_SUPERUSER_URL` | CHỈ script `infra:bootstrap` và test-infra (tạo DB/role/extension, tạo-xóa DB test) | Ví dụ `postgres://<user>:<pass>@127.0.0.1:5432/postgres`. **Không bao giờ** dùng trong mã ứng dụng. |
+| `DATABASE_URL` | api (role `app_chat`) | DB `chatbox_dev` |
+| `DATABASE_URL_WORKER` | worker (role `app_worker`) | DB `chatbox_dev` |
+| `DATABASE_URL_ADMIN` | import, migrate, seed (role `app_admin`) | DB `chatbox_dev` |
+| `DATABASE_URL_REPORT` | báo cáo (role `app_report`) | tùy chọn |
+| `REDIS_URL` | dev | `redis://:<pass>@127.0.0.1:6379/0` |
+| `TEST_REDIS_URL` | test tích hợp | **chỉ số DB khác dev**: `redis://:<pass>@127.0.0.1:6379/15` |
+| `E2E_REDIS_URL` | e2e (T16) | `redis://:<pass>@127.0.0.1:6379/14` |
+| `APP_CHAT_PASSWORD`, `APP_WORKER_PASSWORD`, `APP_ADMIN_PASSWORD`, `APP_REPORT_PASSWORD` | CHỈ `infra:bootstrap` | mật khẩu 4 role, phải khớp với các `DATABASE_URL*` ở trên |
+Không đoán host/cổng/mật khẩu: lấy từ `.env.local`; thiếu thì dừng và báo (mục 11). **Không in giá trị bí mật ra log/báo cáo.**
+
+**Quy tắc cô lập (máy local có thể chứa dữ liệu của dự án khác):**
+1. Chỉ được tạo/sửa/xóa database có tên bắt đầu bằng `chatbox_` (`chatbox_dev`, `chatbox_test_*`, `chatbox_e2e`). Mọi helper phải **từ chối** (ném lỗi) nếu tên DB không khớp. Không bao giờ `DROP DATABASE`/`DROP ROLE` ngoài tiền tố này.
+2. Role dự án (`app_chat`, `app_worker`, `app_admin`, `app_report`) là đối tượng **toàn cụm** Postgres. Trước khi tạo, kiểm tra tồn tại: nếu đã có role cùng tên mà **không** có `COMMENT ON ROLE ... IS 'chatbox'` -> **DỪNG, không sửa**, báo teamlead (có thể trùng dự án khác).
+3. Redis không có "database riêng" thật sự: dev dùng DB 0, test DB 15, e2e DB 14; **mọi khóa có tiền tố `chatbox:`** (cấu hình ở một chỗ). Test chỉ được dọn bằng `DEL` theo tiền tố hoặc `FLUSHDB` trên **đúng chỉ số test** (tự kiểm tra `TEST_REDIS_URL` khác `REDIS_URL` trước khi dọn). **Cấm `FLUSHALL`, `KEYS *` trên production-like, `CONFIG SET` thay đổi cấu hình máy chủ.**
+4. Test tích hợp: mỗi worker Vitest dùng một DB riêng `chatbox_test_<id>` tạo từ **template** `chatbox_test_template` (migrate một lần ở `globalSetup`, sau đó `CREATE DATABASE ... TEMPLATE`), xóa khi xong (kể cả khi test lỗi). DB mồ côi từ lần chạy hỏng được `pnpm infra:clean-test` dọn (chỉ tiền tố `chatbox_test_`).
+5. **Mô phỏng Redis/Postgres hỏng:** không bao giờ tắt dịch vụ thật của máy. Cho mã kết nối qua `createTcpProxy()` của `@app/test-infra` rồi ngắt/mở proxy đó.
+6. Chuỗi kết nối chỉ chứa mật khẩu qua biến môi trường; không ghi vào file cấu hình đã commit hay log.
+
+**Công cụ (chủ sở hữu):** `pnpm infra:check` (T00 viết: kiểm tra kết nối Postgres/Redis, phiên bản, extension có sẵn trong `pg_available_extensions`, quyền, chỉ số Redis; in "OK/THIẾU" từng mục và hướng dẫn sửa, không in bí mật) · `pnpm infra:bootstrap` (T01: tạo DB `chatbox_dev` + `chatbox_test_template`, role, extension; **idempotent**) · `pnpm infra:clean-test` (T01) · gói `@app/test-infra` (T01: `createTestDb()`, `createTestRedis()`, `createTcpProxy()`, `globalSetup`, bảo vệ tiền tố). Agent khác chỉ **dùng** `@app/test-infra`, không tự viết helper kết nối riêng.
 
 ## 4. Cấu trúc repo và QUYỀN SỞ HỮU THƯ MỤC
 ```
@@ -25,7 +56,8 @@ apps/widget/            (Preact)
 packages/shared-types/  (hợp đồng, zod schema)        <- chỉ T00 sửa; agent khác chỉ ĐỌC
 packages/core-utils/    (crypto, pii, vn-format, FakeEmbeddingProvider)  <- T02
 packages/llm/           (LLMProvider, Gemini, Resilient, Fake)           <- T07
-packages/meta/          (MessengerClient, token service, chữ ký webhook, parser lệnh, dựng tin)  <- T10
+packages/meta/          (MessengerClient, PageTokenService, chữ ký webhook, parser lệnh, dựng tin)  <- T10
+packages/test-infra/    (@app/test-infra: DB/Redis test cục bộ)       <- khung T00, nội dung T01
 packages/handoff/       (HandoffService, repository ticket, nhận/đóng nguyên tử)           <- T10
 db/{migrations,seed,import}/   eval/   ops/   docs/
 ```
@@ -54,7 +86,7 @@ export interface Clock { now(): Date }
 
 // ---- errors.ts
 export type ErrorCode = 'VALIDATION_ERROR'|'TOKEN_EXPIRED'|'TOKEN_INVALID'|'ORIGIN_NOT_ALLOWED'|'SITE_DISABLED'
-  |'DUPLICATE_MESSAGE'|'MESSAGE_TOO_LONG'|'RATE_LIMITED'|'AI_UNAVAILABLE'|'FORBIDDEN'|'NOT_FOUND'|'INTERNAL';
+  |'DUPLICATE_MESSAGE'|'MESSAGE_TOO_LONG'|'RATE_LIMITED'|'AI_UNAVAILABLE'|'FORBIDDEN'|'NOT_FOUND'|'NOT_IMPLEMENTED'|'INTERNAL';
 export class AppError extends Error {
   constructor(public code: ErrorCode, public httpStatus: number, message: string, public details?: unknown) { super(message); }
 }
@@ -134,6 +166,7 @@ export interface HandoffService { createTicket(tx: Tx, input: CreateTicketInput)
 
 // ---- meta.ts   (T10 cài đặt client thật + fake; Page token KHÔNG có refresh token)
 export type MessengerErrorCode = 'TOKEN_INVALID'|'WINDOW_CLOSED'|'USER_UNAVAILABLE'|'PERMISSION'|'RATE_LIMIT'|'UPSTREAM'|'INVALID';
+export class MessengerError extends Error { constructor(public code: MessengerErrorCode, public retryable: boolean, message: string) { super(message); } }
 export interface MessengerButton { title: string /* <=20 */; payload: string }
 export interface MessengerClient {
   sendText(pageToken: string, psid: string, text: string, signal?: AbortSignal): Promise<{ messageId: string }>;
@@ -158,7 +191,7 @@ sha256Hex(text: string): string;
 ```
 
 ## 7. Hằng số và biến môi trường (tên chính thức)
-`CHAT_DEADLINE_MS=18000`, `RETRIEVAL_MIN_SIMILARITY=0.55`, `RETRIEVAL_TOP_K=8`, `MAX_MESSAGE_CHARS=1000`, `HISTORY_TURNS=8`, `JWT_TTL_SEC=900`, `HANDOFF_MERGE_WINDOW_MIN=10`, `HANDOFF_MAX_PER_CUSTOMER_PER_HOUR=3`, `MESSENGER_WINDOW_HOURS=24`, `MESSENGER_MIN_REMAINING_MIN=5`, `DATABASE_URL`, `REDIS_URL`, `JWT_SIGNING_KEY`, `JWT_KID`, `DATA_ENCRYPTION_KEYS` (JSON: `{"1":"<base64 32 byte>"}`), `DATA_ENCRYPTION_ACTIVE_VERSION`, `PHONE_HASH_PEPPER`, `GEMINI_API_KEY`, `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ID`, `ZALO_WEBHOOK_SECRET`, `TURNSTILE_SECRET`, `SMTP_URL`, `LOG_LEVEL`. Đọc và kiểm tra bằng zod ở `apps/*/src/config`. Tên model AI **không đóng cứng**: đọc từ `sites.llm_config`.
+`CHAT_DEADLINE_MS=18000`, `RETRIEVAL_MIN_SIMILARITY=0.55`, `RETRIEVAL_TOP_K=8`, `MAX_MESSAGE_CHARS=1000`, `HISTORY_TURNS=8`, `JWT_TTL_SEC=900`, `HANDOFF_MERGE_WINDOW_MIN=10`, `HANDOFF_MAX_PER_CUSTOMER_PER_HOUR=3`, `MESSENGER_WINDOW_HOURS=24`, `MESSENGER_MIN_REMAINING_MIN=5`, `DATABASE_URL`, `DATABASE_URL_WORKER`, `DATABASE_URL_ADMIN`, `LOCAL_PG_SUPERUSER_URL` (chỉ công cụ hạ tầng), `REDIS_URL`, `TEST_REDIS_URL`, `E2E_REDIS_URL`, `JWT_SIGNING_KEY`, `JWT_KID`, `DATA_ENCRYPTION_KEYS` (JSON: `{"1":"<base64 32 byte>"}`), `DATA_ENCRYPTION_ACTIVE_VERSION`, `PHONE_HASH_PEPPER`, `GEMINI_API_KEY`, `META_APP_ID`, `META_APP_SECRET`, `META_PAGE_ID`, `META_VERIFY_TOKEN`, `META_GRAPH_VERSION`, `META_GRAPH_BASE_URL` (mặc định `https://graph.facebook.com`; chỉ được đổi khi `NODE_ENV` khác `production`, để test trỏ về Fake Meta server), `TURNSTILE_SECRET`, `SMTP_URL`, `LOG_LEVEL`. Đọc và kiểm tra bằng zod ở `apps/*/src/config`. Tên model AI **không đóng cứng**: đọc từ `sites.llm_config`.
 
 **Câu mẫu cố định** (hằng số trong `packages/shared-types/src/constants.ts`, do T00 tạo; T08 và T09 import, không tự định nghĩa lại):
 - `HANDOFF_REPLY`: "Thông tin này mình cần xác nhận với bộ phận chăm sóc khách hàng để đảm bảo chính xác. Mình đã chuyển câu hỏi của anh/chị, bên mình sẽ liên hệ lại qua thông tin anh/chị đã cung cấp trong thời gian sớm nhất."
@@ -169,12 +202,12 @@ sha256Hex(text: string): string;
 
 ## 8. Quy ước DB
 - Schema gốc: `db/migrations/0001_init.sql` (= `schema.sql`). Không sửa schema. Cần đổi: đề xuất migration mới trong báo cáo, chờ teamlead duyệt.
-- Mỗi dịch vụ dùng role riêng: `app_chat` (API), `app_worker`, `app_admin` (import), `app_report`. Không dùng superuser trong mã ứng dụng.
+- Mỗi dịch vụ dùng role riêng: `app_chat` (API), `app_worker` (worker **và riêng module `meta` của API**, vì webhook Facebook phải đọc Page token, ghi `meta_webhook_events`, cập nhật cửa sổ 24 giờ — những việc `app_chat` không được phép), `app_admin` (import), `app_report`. Không dùng superuser trong mã ứng dụng.
 - Hàm/view có sẵn: `search_units(...)`, `hybrid_search(...)`, `immutable_unaccent`, `v_units_available`, `v_unanswered_questions`, `v_lead_overview`. Trigger `trg_enqueue_chunk_rebuild` tự ghi `outbox_events`.
 - `outbox_events`: lấy việc bằng `FOR UPDATE SKIP LOCKED`; backoff; quá `max_attempts` chuyển `dead`.
 
 ## 9. Quy ước kiểm thử
-- Vitest. Test đơn vị không chạm mạng/DB. Test tích hợp dùng Testcontainers (image `pgvector/pgvector:pg16`, Redis 7), chạy migration thật.
+- Vitest. Test đơn vị không chạm mạng/DB. Test tích hợp dùng **Postgres/Redis local có sẵn** qua `@app/test-infra` (DB test riêng từ template, Redis chỉ số 15; xem mục 3b), chạy migration thật.
 - Không gọi API thật (Gemini/Meta/Turnstile) trong test; dùng Fake. Fake phải mô phỏng được: thành công, chậm, 429, 5xx, timeout.
 - Tên test mô tả hành vi tiếng Việt hoặc Anh nhất quán. Mỗi quy tắc nghiệp vụ trong nhiệm vụ → ít nhất 1 test.
 - Test phải ổn định (không `sleep` ngẫu nhiên; dùng Clock giả/fake timers).

@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (công cụ dòng lệnh).
 **Phụ thuộc:** T00, T01 (schema + seed để thử), T02 (chuẩn hóa).
 **Sở hữu:** `db/import/` (toàn bộ), `db/import/templates/` (file Excel mẫu).
-**Đọc thêm:** tài liệu 02 mục 9 và Phụ lục A (cấu trúc sheet).
+**Đọc thêm:** tài liệu `design_doc\02_design_db.md`  mục 9 và Phụ lục A (cấu trúc sheet).
 
 ## 1. Mục tiêu
 Cho đội kinh doanh điền Excel theo mẫu rồi chạy một lệnh để nạp/cập nhật dữ liệu dự án vào PostgreSQL, **an toàn** (kiểm tra kỹ, một transaction, báo lỗi theo dòng), **không làm hỏng dữ liệu đang chạy**.
@@ -15,7 +15,7 @@ pnpm import:template <out.xlsx>      # sinh file mẫu có sẵn tiêu đề, d�
 ```
 Kết nối DB bằng role `app_admin` (`DATABASE_URL_ADMIN`). Mã thoát: 0 thành công; 1 lỗi dữ liệu (không ghi gì); 2 lỗi hệ thống.
 
-## 3. Đặc tả file (xem tài liệu 02 Phụ lục A)
+## 3. Đặc tả file (xem tài liệu `design_doc\02_design_db.md`  Phụ lục A)
 Các sheet: `projects`, `buildings`, `units`, `amenities`, `sales_policies`, `faqs` (+ tùy chọn `documents` ở giai đoạn sau, **chưa làm**). Dòng 1 là tên cột (chấp nhận khác hoa/thường, khoảng trắng thừa). Cột có `*` bắt buộc. Sheet không có trong file thì bỏ qua (không xóa dữ liệu của sheet đó). Liên kết giữa sheet bằng `project_code` và `building_name`, không dùng UUID.
 
 ## 4. Việc cần làm
@@ -36,7 +36,7 @@ Các sheet: `projects`, `buildings`, `units`, `amenities`, `sales_policies`, `fa
 8. **Mẫu Excel** `import:template`: mỗi sheet có tiêu đề (có dấu `*`), 2 dòng ví dụ in nghiêng/xám, sheet `HUONG_DAN` giải thích từng cột và giá trị cho phép bằng tiếng Việt dễ hiểu. Dùng data validation (danh sách thả xuống) cho cột `status`, `policy_type`, `is_internal`.
 
 ## 5. Test bắt buộc
-- Với file mẫu hợp lệ (tạo bằng code trong test): nạp vào DB Testcontainers đúng số lượng; chạy lần 2 -> 0 thay đổi và **0 sự kiện outbox mới do UPDATE rỗng**.
+- Với file mẫu hợp lệ (tạo bằng code trong test): nạp vào DB test (`@app/test-infra`) đúng số lượng; chạy lần 2 -> 0 thay đổi và **0 sự kiện outbox mới do UPDATE rỗng**.
 - Mỗi quy tắc validate ở mục 4.2 có ≥ 1 ca lỗi và báo đúng sheet/dòng/cột.
 - Lỗi ở dòng 50 của sheet `units` -> không có bản ghi nào được ghi (kiểm tra DB sau khi chạy).
 - `--dry-run` không đổi DB.

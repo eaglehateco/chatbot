@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend.
 **Phụ thuộc:** T00, T06 (`JwtGuard`, `@RateLimit`, SiteGuard), T08 (`Orchestrator` — dùng Fake/Stub đến khi xong), T10 (`HandoffService.createTicket` — dùng stub đến khi xong), T02.
 **Sở hữu:** `apps/api/src/modules/chat/`, `apps/api/src/modules/profile/`, `apps/worker/src/jobs/summarize/`.
-**Đọc thêm:** tài liệu 03 mục 4.3, 4.4, 5.7, 5.8, 8.3, 8.4; tài liệu 01 mục 7.3 (tiêu chí thời gian).
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 4.3, 4.4, 5.7, 5.8, 8.3, 8.4; tài liệu `design_doc\01_plan.md`  mục 7.3 (tiêu chí thời gian).
 
 ## 1. Mục tiêu
 Endpoint `POST /v1/chat/messages` nhận tin nhắn, gọi Orchestrator, **lưu mọi thứ đúng và nguyên tử**, tạo ticket khi cần, và trả kết quả qua **SSE** — luôn có phản hồi cho khách **trước 20 giây** dù hạ tầng lỗi.
@@ -50,7 +50,7 @@ Thứ tự:
 ### 2.5 Lịch sử (đã có ở T06) — chỉ bổ sung
 - `GET /v1/sessions/:id/messages` trả thêm `ticket_no` cho tin có ticket (join `handoff_tickets.message_id`). Việc này nằm trong T06; bạn chỉ cần cung cấp hàm truy vấn nếu T06 yêu cầu (phối hợp qua báo cáo, không sửa file của T06).
 
-## 3. Test bắt buộc (Testcontainers + Fake Orchestrator + Fake Handoff)
+## 3. Test bắt buộc (`@app/test-infra` + Fake Orchestrator + Fake Handoff)
 - **Luồng thường:** câu hỏi -> SSE có thứ tự `meta`, `status`, `delta`*, `final`; DB có 2 tin nhắn, `source_chunk_ids` đúng; `tokens`, `latency_ms` được ghi.
 - **Handoff:** Orchestrator trả `handoff` -> 2 tin, `answerable=false`, đúng **một** lệnh `createTicket` với `question` đã che PII và `snapshot` **không có** SĐT/email (kiểm tra bằng quét chuỗi).
 - **Nguyên tử:** `createTicket` ném lỗi -> **không** có tin assistant trong DB (rollback), khách nhận `TECH_ERROR_REPLY`; tin của khách vẫn được lưu.

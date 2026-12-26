@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (API + bảo mật).
 **Phụ thuộc:** T00, T01, T02 (mã hóa, chuẩn hóa, che log).
 **Sở hữu:** `apps/api/src/modules/{widget,leads}/`, `apps/api/src/common/{guards,rate-limit,auth}/`.
-**Đọc thêm:** tài liệu 03 mục 4.1, 4.2, 8.1, 8.2, 8.4, 8.5, 10.
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 4.1, 4.2, 8.1, 8.2, 8.4, 8.5, 10.
 
 ## 1. Mục tiêu
 Khách chỉ vào được chat sau khi đăng ký hợp lệ; mỗi phiên có JWT ngắn hạn; site bị tắt hoặc Origin sai bị chặn; spam bị giới hạn; **không rò dữ liệu cá nhân** qua log hay lỗi.
@@ -27,7 +27,8 @@ Khách chỉ vào được chat sau khi đăng ký hợp lệ; mỗi phiên có 
 
 ### 3.2 Đăng ký khách `POST /v1/leads`
 Thực hiện đúng thứ tự: (1) SiteGuard, (2) rate limit theo IP, (3) zod `LeadRequestSchema`, (4) xác minh Turnstile qua interface `CaptchaVerifier` (có `FakeCaptchaVerifier`; bản thật gọi API xác minh của Cloudflare với timeout 3 giây; **không** nhét tên endpoint nếu không chắc — tra tài liệu Turnstile chính thức), (5) chuẩn hóa SĐT/email (T02), (6) mã hóa + hash, (7) upsert khách + tạo phiên **trong một transaction**, (8) ký JWT.
-- Dữ liệu vào: `full_name` (2-80 ký tự, trim, gộp khoảng trắng, loại ký tự điều khiển, chặn chuỗi toàn ký hiệu), `phone?`, `email?` (ít nhất một), `consent` phải `true`, `consent_version` khớp phiên bản hiện hành trong `widget_config` (hoặc cho phép phiên bản cũ <= 1 trong danh sách chấp nhận), `turnstile_token`, `source_url?` (chỉ giữ http/https, cắt 500 ký tự), `utm?` (khóa trắng: source, medium, campaign, term, content; giá trị cắt 100 ký tự), `project_hint?`.
+- Dữ liệu vào: `full_name` (2-80 ký tự, trim, gộp khoảng trắng, loại ký tự điều khiển, chặn chuỗi toàn ký hiệu), `phone?`, `email?` (ít nhất một), `consent` phải `true`, `consent_version` khớp phiên bản hiện hành trong `widget_config` (hoặc cho phép phiên bản cũ <= 1 trong danh sách chấp nhận), `turnstile_token`, `source_url?` (chỉ giữ http/https, cắt 500 ký tự), `utm?` (khóa trắng: source, medium, campaign, term, content; giá trị cắt 100 ký tự), `project_hint?` (UUID dự án).
+- Các luật làm sạch trên (trừ kiểm tra `consent_version`) **đã nằm trong `LeadRequestSchema`** của `@app/shared-types`: dùng kết quả `parse`, không viết lại ở tầng `leads`. `source_url`, `utm`, `project_hint` không dùng được thì bị bỏ hoặc cắt, không làm hỏng đăng ký. Tầng `leads` vẫn phải kiểm tra `project_hint` thuộc `sites.project_ids`.
 - **Upsert khách** theo `(site_id, phone_hash)` hoặc `(site_id, email_hash)`: nếu tìm thấy -> cập nhật `last_seen_at`, `full_name` (nếu khác, lấy bản mới), bổ sung SĐT/email còn thiếu; **không** ghi đè dữ liệu đã có bằng giá trị rỗng. Nếu SĐT khớp khách A và email khớp khách B (hai bản ghi khác nhau): **không gộp**, dùng bản ghi khớp SĐT và ghi cờ vào `customers.profile._conflict_email = true` (xử lý gộp là việc thủ công sau này). Ghi `consent_at = now()`, `consent_version` mỗi lần đăng ký lại.
 - **Phiên:** luôn tạo `chat_sessions` mới (`status='active'`). `project_id`: nếu `project_hint` thuộc `sites.project_ids` thì dùng; nếu site có đúng 1 dự án thì dùng dự án đó; ngược lại để NULL.
 - **Lịch sử:** khách cũ đăng ký lại **không** được thấy lịch sử cũ (chống mạo danh bằng SĐT người khác). Phản hồi `history: []`. (Việc khôi phục lịch sử chỉ xảy ra khi trình duyệt còn phiên hợp lệ qua `POST /sessions/:id/token`.)
@@ -39,7 +40,7 @@ Thực hiện đúng thứ tự: (1) SiteGuard, (2) rate limit theo IP, (3) zod 
 - `JwtGuard`: xác minh chữ ký, hạn (`TOKEN_EXPIRED` riêng với `TOKEN_INVALID`), site khớp `X-Site-Key`/Origin, phiên còn `active`, khách chưa `anonymized_at`; gán `req.auth = {customerId, sessionId, siteId}`. Guard **bắt buộc kiểm tra `:id` trong đường dẫn khớp `sid`** (chống IDOR) -> 403 `FORBIDDEN`.
 - Token làm mới: chuỗi ngẫu nhiên 256 bit, lưu **hash** (sha256) trong Redis với TTL 24 giờ (khóa theo session), gửi qua cookie `HttpOnly; Secure; SameSite=None` (vì widget cross-site) với `Path=/v1/sessions`. `POST /v1/sessions/:id/token`: kiểm tra cookie, **xoay vòng** (cấp token làm mới mới, vô hiệu cái cũ; dùng lại cái cũ -> thu hồi cả phiên + 401), cấp JWT mới, `last_active_at=now()`. Phiên không hoạt động > 24 giờ -> 401.
 - `GET /v1/sessions/:id/messages`: phân trang theo `before` (id/time), `limit` <= 50, chỉ `role in ('user','assistant')`, trả `{id, role, content, created_at, ticket_no?}`.
-- `POST /v1/sessions/:id/feedback`: **chưa có bảng lưu phản hồi trong schema**. Không tự tạo bảng, không nhét vào cột khác. Hãy cài đặt endpoint trả `501 NOT_IMPLEMENTED` (JSON lỗi chuẩn), và trong báo cáo đề xuất migration `message_feedback(id, message_id, session_id, value, comment, created_at)` để teamlead duyệt. Body vẫn validate bằng zod `{message_id, value:'up'|'down', comment?<=300}` để khi có bảng chỉ cần thêm phần ghi.
+- `POST /v1/sessions/:id/feedback`: **chưa có bảng lưu phản hồi trong schema**. Không tự tạo bảng, không nhét vào cột khác. Hãy cài đặt endpoint trả `501 NOT_IMPLEMENTED` (JSON lỗi chuẩn, bằng `throw new AppError('NOT_IMPLEMENTED', 501, ...)`; mã này đã có trong `ErrorCode`), và trong báo cáo đề xuất migration `message_feedback(id, message_id, session_id, value, comment, created_at)` để teamlead duyệt. Body vẫn validate bằng zod `{message_id, value:'up'|'down', comment?<=300}` để khi có bảng chỉ cần thêm phần ghi.
 
 ### 3.4 Giới hạn tốc độ (`common/rate-limit`)
 - Bộ giới hạn cửa sổ trượt bằng Redis (Lua hoặc `INCR`+`EXPIRE` đúng cách), khóa theo `ip`/`session`/`customer`, trả `429 RATE_LIMITED` + header `Retry-After`. Cấu hình mặc định: đăng ký 5 lần/10 phút/IP; tin nhắn 10/phút và 200/giờ/phiên, 60/phút/IP (T09 dùng lại decorator `@RateLimit({...})` của bạn).
@@ -54,13 +55,13 @@ Thực hiện đúng thứ tự: (1) SiteGuard, (2) rate limit theo IP, (3) zod 
 - **Log không chứa PII**: bắt log trong test, tìm SĐT/email -> không thấy.
 - JWT: hết hạn -> `TOKEN_EXPIRED`; sai chữ ký/`kid` lạ/thuật toán `none` -> `TOKEN_INVALID`; JWT phiên A gọi phiên B -> 403; phiên đã đóng -> 401; xoay khóa (token ký khóa cũ vẫn hợp lệ đến hết hạn).
 - Token làm mới: xoay vòng; dùng lại token cũ -> thu hồi phiên.
-- Rate limit: vượt ngưỡng -> 429 có `Retry-After`; tắt Redis -> vẫn giới hạn bằng bộ nhớ.
+- Rate limit: vượt ngưỡng -> 429 có `Retry-After`; Redis mất kết nối (ngắt `createTcpProxy()`, không tắt Redis của máy) -> vẫn giới hạn bằng bộ nhớ.
 - Phản hồi lỗi không lộ stack/SQL; luôn có `trace_id`.
 
 ## 5. Tiêu chí hoàn thành (DoD)
-- [ ] 4 endpoint (feedback tạm trả 501) chạy đúng hợp đồng; schema zod dùng từ `shared-types`.
+- [ ] 5 endpoint (feedback tạm trả 501) chạy đúng hợp đồng; schema zod dùng từ `shared-types`.
 - [ ] Toàn bộ test qua; độ phủ >= 85% (module bảo mật).
-- [ ] `docs/api/leads-auth.md` (ví dụ request/response, mã lỗi) và đoạn OpenAPI cho 4 endpoint.
+- [ ] `docs/api/leads-auth.md` (ví dụ request/response, mã lỗi) và đoạn OpenAPI cho 5 endpoint.
 - [ ] Danh sách `curl` thử nhanh trong README module.
 
 ## 6. Không làm

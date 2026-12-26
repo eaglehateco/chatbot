@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (xử lý nền).
 **Phụ thuộc:** T00, T01, T02 (`sha256Hex`, `formatVndWords`, `formatAreaM2`). Cần `EmbeddingProvider` (hợp đồng) — dùng `FakeEmbeddingProvider` từ `packages/core-utils` (T02); bản Gemini nằm trong `packages/llm` (T07), worker lấy qua factory `createEmbeddingProvider(config)`.
 **Sở hữu:** `apps/worker/src/runner/`, `apps/worker/src/jobs/chunk-rebuild/`, `apps/worker/src/jobs/embed/`, `apps/worker/src/jobs/cleanup/`.
-**Đọc thêm:** tài liệu 02 mục 3, 5; tài liệu 03 mục 4.6.
+**Đọc thêm:** tài liệu `design_doc\02_design_db.md`  mục 3, 5; tài liệu `design_doc\03_design_system.md`  mục 4.6.
 
 ## 1. Mục tiêu
 Khi dữ liệu dự án đổi, bảng `knowledge_chunks` tự được dựng lại đúng và có vector, trong vòng 1 phút, không làm lại những chunk không đổi, và **không bao giờ mất sự kiện**.
@@ -55,7 +55,7 @@ Job hằng ngày: xóa `outbox_events` `done` > 30 ngày, `meta_webhook_events` 
 ### 2.5 Fake provider
 Dùng `FakeEmbeddingProvider` của T02 (không tự viết lại). Nếu T02 chưa sẵn sàng khi bạn bắt đầu, dừng và báo teamlead (T02 phải xong trước T04).
 
-## 3. Test bắt buộc (Testcontainers + Fake)
+## 3. Test bắt buộc (`@app/test-infra` + Fake)
 - Tạo dữ liệu qua seed -> chạy runner đến khi hết việc -> mỗi bản ghi nguồn có chunk đúng `source_type`, nội dung đúng mẫu, hash đúng, `embedding_status='done'`, vector 768 chiều.
 - Đổi giá 1 căn -> chỉ **1** chunk đổi hash và được embed lại; các chunk khác không gọi embed (đếm số lần gọi Fake).
 - Đổi `description` project -> chunk project đổi; chunk căn không đổi.
@@ -71,7 +71,7 @@ Dùng `FakeEmbeddingProvider` của T02 (không tự viết lại). Nếu T02 ch
 - Tính xác định: chạy dựng nội dung 100 lần cho cùng dữ liệu -> chuỗi giống hệt.
 
 ## 4. Tiêu chí hoàn thành (DoD)
-- [ ] `docker compose up` + seed -> trong < 60 giây mọi chunk có vector (với Fake).
+- [ ] `pnpm dev` (api + worker) + seed -> trong < 60 giây mọi chunk có vector (với Fake).
 - [ ] Toàn bộ test qua; độ phủ >= 80%.
 - [ ] Không có chunk nào chứa chuỗi `null`, `undefined`, `NaN`, `[object Object]` (có test quét).
 - [ ] `docs/worker-runner.md`: cách thêm handler mới, vòng đời sự kiện, cách xử lý sự kiện `dead`.

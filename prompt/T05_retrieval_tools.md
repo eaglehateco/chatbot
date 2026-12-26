@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (dữ liệu + tìm kiếm).
 **Phụ thuộc:** T00, T01 (hàm SQL + seed), T02 (`FakeEmbeddingProvider`), T04 (chunk trong DB; hoặc chèn chunk tay trong test).
 **Sở hữu:** `apps/api/src/modules/retrieval/`, `eval/retrieval/`.
-**Đọc thêm:** tài liệu 02 mục 5.3, 6.3, 6.4; tài liệu 03 mục 4.3 (bước 4-6) và 5.2.
+**Đọc thêm:** tài liệu `design_doc\02_design_db.md`  mục 5.3, 6.3, 6.4; tài liệu `design_doc\03_design_system.md`  mục 4.3 (bước 4-6) và 5.2.
 
 ## 1. Mục tiêu
 Cài đặt `RetrievalService` (mục 6 ngữ cảnh chung) và bộ **công cụ (tools)** cho LLM, đo được độ chính xác tra cứu, và có cơ chế **ngưỡng** để quyết định "đủ dữ liệu hay chuyển CSKH".
@@ -41,7 +41,7 @@ Mỗi công cụ gồm: `ToolDef` (tên, mô tả tiếng Việt rõ ràng cho L
 
 ## 3. Test bắt buộc
 - Đơn vị: kẹp khoảng, chuẩn hóa mã căn, chuyển kiểu, ánh xạ cột, lỗi 768 chiều, từ chối `project_id` ngoài site, parse tham số công cụ (hợp lệ/sai kiểu/thiếu).
-- Tích hợp (Testcontainers + seed + chunk từ T04 hoặc chèn tay): `searchUnits` không trả căn `sold/reserved`; lọc hướng không dấu (`dong nam`). Quy ước giá NULL: **khi có đặt `minPrice` hoặc `maxPrice`, căn có `price` NULL bị loại; khi không lọc giá thì vẫn có thể xuất hiện** (xếp cuối). Viết test đúng quy ước này và ghi vào README module.
+- Tích hợp (`@app/test-infra` + seed + chunk từ T04 hoặc chèn tay): `searchUnits` không trả căn `sold/reserved`; lọc hướng không dấu (`dong nam`). Quy ước giá NULL: **khi có đặt `minPrice` hoặc `maxPrice`, căn có `price` NULL bị loại; khi không lọc giá thì vẫn có thể xuất hiện** (xếp cuối). Viết test đúng quy ước này và ghi vào README module.
 - `getUnitByCode('a1 1205')` ra đúng căn; mã không tồn tại -> `null`.
 - `getActivePolicies` loại chính sách hết hạn trong seed.
 - `searchText` chỉ trả chunk của `projectIds` truyền vào và `is_active`.

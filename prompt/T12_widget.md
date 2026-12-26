@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư frontend.
 **Phụ thuộc:** T00 (khung widget, shared-types: zod schema và kiểu SSE). Phát triển song song bằng **máy chủ giả (mock)** theo hợp đồng API; ghép với API thật sau khi T06/T09 xong.
 **Sở hữu:** `apps/widget/` (toàn bộ), `apps/widget/mock-server/`, `apps/widget/demo/`.
-**Đọc thêm:** tài liệu 03 mục 7, 8; tài liệu 01 mục 1.2.
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 7, 8; tài liệu `design_doc\01_plan.md`  mục 1.2.
 
 ## 1. Mục tiêu
 Widget chạy trên website thật chỉ với 1 thẻ `<script>`, **không xung đột CSS/JS** với website chủ, an toàn (không XSS), nhẹ (< 60 KB gzip), dùng tốt trên điện thoại, và thể hiện đúng luồng: đăng ký -> chat -> nhận câu trả lời / thông báo chuyển tư vấn viên.
@@ -25,7 +25,7 @@ Dùng `zod` schema từ `shared-types` để validate phản hồi (phản hồi
 - Build Vite: một file IIFE, minify, `target` ES2019, kiểm tra kích thước trong CI (script `pnpm size` thất bại nếu > 60 KB gzip).
 
 ### 3.2 Màn hình và trạng thái
-`closed -> form -> chat -> waiting -> chat | handoff | error` (tài liệu 03 mục 7.2).
+`closed -> form -> chat -> waiting -> chat | handoff | error` (tài liệu `design_doc\03_design_system.md`  mục 7.2).
 - **Nút mở chat**: tròn, góc `bottom-right` mặc định, `aria-label`, có badge khi có tin mới lúc đang đóng.
 - **Form đăng ký**: Họ tên (bắt buộc), SĐT, Email; "ít nhất một trong SĐT/email" kiểm tra tại chỗ, thông báo lỗi tiếng Việt cạnh ô; ô đồng ý **không tích sẵn** với nội dung từ `consent.text` (hiển thị dưới dạng văn bản, liên kết cho phép http/https); dòng nói rõ "Trợ lý là AI, câu hỏi có thể được chuyển cho tư vấn viên". Turnstile: nhúng widget chống bot theo **tài liệu chính thức của Cloudflare** khi có `turnstile_site_key` (nạp script từ miền chính thức một lần; kiểm tra CSP của trang chủ có thể chặn -> hiển thị thông báo thân thiện + gửi lỗi `captcha_unavailable` vào `rechat:error`). Nút gửi bị khóa khi đang gửi (chống nhấp đúp).
 - **Khung chat**: danh sách tin (khách bên phải, trợ lý bên trái), thời gian tương đối, tự cuộn xuống khi có tin mới **trừ khi** khách đang cuộn lên đọc (hiện nút "Tin mới"), ô nhập đa dòng (Enter gửi, Shift+Enter xuống dòng), bộ đếm ký tự khi > 800/1.000, **giới hạn 1.000 ký tự** (chặn ở ô nhập), nút "Gặp tư vấn viên", nút gợi ý nhanh (từ `suggested_next_question`, bấm là gửi), nút "Thu nhỏ".

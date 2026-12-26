@@ -190,12 +190,12 @@ Website của khách Nhân viên trực
 | Ngôn ngữ | TypeScript toàn bộ | Một ngôn ngữ cho widget, API, worker; dùng chung kiểu dữ liệu; dễ tuyển người; hệ sinh thái Meta Graph API và AI đầy đủ |
 | Backend | NestJS với Fastify | Cấu trúc module rõ ràng, dễ test, hiệu năng tốt, hỗ trợ SSE |
 | Widget | Preact + Vite, Shadow DOM | Nhẹ (khoảng 4 KB lõi), đủ cho giao diện chat |
-| CSDL | PostgreSQL 16 + pgvector | Một CSDL cho quan hệ, vector và full-text, tự host được |
+| CSDL | PostgreSQL 16 + pgvector có sẵn trên máy, chỉ lắng nghe 127.0.0.1 | Một CSDL cho quan hệ, vector và full-text, tự host được |
 | Hàng đợi | Bảng outbox trong PostgreSQL (SKIP LOCKED) | Ghi cùng transaction với nghiệp vụ nên không mất sự kiện; ít thành phần phải vận hành hơn so với thêm broker. Có thể chuyển sang broker khi quy mô lớn |
 | Cache/khóa | Redis | Giới hạn tốc độ, cache embedding, khóa phân tán |
 | Kiểm tra dữ liệu | zod | Một schema dùng cho cả kiểm tra request và kiểu TypeScript |
 | Nhật ký | pino (JSON) | Nhanh, có thể che trường nhạy cảm |
-| Triển khai | Docker Compose | Đơn giản, đủ cho MVP; có thể chuyển Kubernetes sau |
+| Triển khai | systemd + Nginx trên máy chủ Linux | Đơn giản, đủ cho MVP, dùng PostgreSQL và Redis có sẵn; có thể đóng gói lại sau nếu cần |
 | Giám sát | Prometheus, Grafana, Sentry | Tự host được |
 
 |  |
@@ -856,7 +856,7 @@ Nhận xử lý ticket #1042? [ Nhận xử lý ] (nút postback ACK:1042)
 ### Hạ tầng
 
 * DB và Redis chỉ nằm trong mạng riêng, không mở cổng ra Internet; chỉ API và worker truy cập được.
-* Container chạy bằng người dùng không phải root, hệ thống tệp chỉ đọc nếu có thể; quét lỗ hổng image bằng Trivy trong CI; cập nhật định kỳ.
+* Dịch vụ chạy bằng người dùng hệ thống riêng (không phải root) dưới systemd có gia cố (NoNewPrivileges, ProtectSystem=strict, PrivateTmp); quét lỗ hổng thư viện bằng Trivy và npm audit trong CI; cập nhật định kỳ.
 * Secret lấy từ Vault/KMS (hoặc SOPS cho MVP), quét rò rỉ bí mật (gitleaks) trong CI.
 * Header bảo mật: CSP, HSTS, X-Content-Type-Options, Referrer-Policy. CORS chỉ cho origin của site đã đăng ký.
 
@@ -937,16 +937,16 @@ Nhận xử lý ticket #1042? [ Nhận xử lý ] (nút postback ACK:1042)
 
 # 13. Triển khai
 
-## 13.1 Các dịch vụ (Docker Compose)
+## 13.1 Các dịch vụ (systemd + Nginx, không dùng Docker)
 
-| **Dịch vụ** | **Image / mô tả** | **Mạng** |
+| **Dịch vụ** | **Cách chạy / mô tả** | **Mạng** |
 | --- | --- | --- |
-| proxy | Nginx hoặc Traefik, TLS, WAF | Công khai (443) |
-| api | NestJS API (nhiều bản) | Nội bộ, qua proxy |
-| worker | NestJS worker (nhiều bản) | Nội bộ |
-| postgres | PostgreSQL 16 + pgvector | Nội bộ, không mở cổng ngoài |
-| pgbouncer | Gom kết nối (khi cần) | Nội bộ |
-| redis | Redis 7, bật mật khẩu | Nội bộ |
+| proxy | Nginx cài trên máy chủ, TLS, giới hạn tốc độ | Công khai (443) |
+| api | Dịch vụ systemd chatbox-api@3001, @3002 (nhiều bản) | 127.0.0.1, qua Nginx |
+| worker | Dịch vụ systemd chatbox-worker@1, @2 (nhiều bản) | Nội bộ |
+| postgres | PostgreSQL 16 + pgvector có sẵn trên máy, chỉ lắng nghe 127.0.0.1 | Nội bộ (127.0.0.1), không mở cổng ngoài |
+| pgbouncer | Gom kết nối, cài bằng gói hệ điều hành (khi cần) | Nội bộ |
+| redis | Redis 7 có sẵn trên máy, bật mật khẩu, chỉ lắng nghe 127.0.0.1 | Nội bộ |
 | prometheus, grafana | Chỉ số và dashboard | Nội bộ / VPN |
 | loki hoặc ELK (tùy chọn) | Gom log | Nội bộ |
 
@@ -970,7 +970,7 @@ Nhận xử lý ticket #1042? [ Nhận xử lý ] (nút postback ACK:1042)
 ## 13.3 Quy trình CI/CD
 
 1. Mỗi pull request: kiểm tra kiểu, lint, test đơn vị, quét bí mật, quét thư viện (npm audit), build.
-2. Hợp nhất vào nhánh chính: build image, quét Trivy, chạy test tích hợp với PostgreSQL thật (Testcontainers), đẩy image có phiên bản.
+2. Hợp nhất vào nhánh chính: build, quét Trivy, chạy test tích hợp với PostgreSQL và Redis thật cài trực tiếp (không dùng container), đóng gói bản phát hành có phiên bản (tarball kèm mã kiểm SHA256).
 3. Triển khai staging tự động; chạy bộ test đầu cuối và bộ câu hỏi AI rút gọn.
 4. Triển khai production có phê duyệt thủ công; migration chạy trước khi đổi phiên bản ứng dụng; rolling update không gián đoạn.
 5. Widget: build thành chat.<hash>.js, đẩy lên CDN; chat.js là file nhỏ trỏ tới bản mới nhất, cache ngắn.
@@ -1043,7 +1043,7 @@ realestate-chatbot/
 
 ├─ eval/ # bộ câu hỏi đánh giá AI + script chấm
 
-├─ ops/ # docker-compose, nginx, prometheus, grafana
+├─ ops/ # systemd, nginx, prometheus, grafana, scripts
 
 └─ docs/ # các tài liệu thiết kế
 

@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (bảo mật dữ liệu).
 **Phụ thuộc:** T00.
 **Sở hữu:** `packages/core-utils/` (toàn bộ).
-**Đọc thêm:** tài liệu 02 mục 7.2 (mã hóa cột), tài liệu 03 mục 5.5 (validator dùng `extractMoneyVnd`), mục 10.
+**Đọc thêm:** tài liệu `design_doc\02_design_db.md`  mục 7.2 (mã hóa cột), tài liệu `design_doc\03_design_system.md`  mục 5.5 (validator dùng `extractMoneyVnd`), mục 10.
 
 ## 1. Mục tiêu
 Một thư viện thuần (không phụ thuộc framework, không I/O mạng) cung cấp đúng các hàm khai báo ở mục 6 ngữ cảnh chung. Các agent khác (leads, handoff, chunk builder, validator, log) sẽ dùng nguyên chữ ký này.

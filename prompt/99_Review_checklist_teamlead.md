@@ -9,6 +9,7 @@ Dùng sau mỗi nhiệm vụ: đánh dấu từng mục; thiếu mục nào ở 
 - [ ] Không có `any` vô cớ, `console.log`, `TODO` không báo cáo, mã chết, tệp thừa, tệp tạm.
 - [ ] README module/tài liệu được yêu cầu có đủ và chạy theo được.
 - [ ] Không thêm thư viện lạ không giải thích; kiểm tra giấy phép và độ phổ biến thư viện mới.
+- [ ] Test chỉ dùng DB `chatbox_*` và Redis chỉ số test/tiền tố `chatbox:`; không `FLUSHALL`, không đụng DB/role ngoài dự án; `infra:bootstrap` idempotent.
 - [ ] Không bí mật trong repo (`gitleaks`), `.env.example` đã cập nhật.
 - [ ] Báo cáo đúng mẫu: có "việc chưa làm", "giả định", "đề xuất đổi hợp đồng", "câu hỏi".
 
@@ -24,12 +25,13 @@ Dùng sau mỗi nhiệm vụ: đánh dấu từng mục; thiếu mục nào ở 
 - [ ] Guard kiểm tra `sid` khớp `:id` (chống IDOR); Origin so khớp chính xác; CORS không `*`.
 - [ ] Webhook Meta: dùng raw body, `timingSafeEqual`, chống phát lại, người lạ bị bỏ qua.
 - [ ] Page token/khóa API: mã hóa/biến môi trường, không log; token lỗi (190) -> `status=invalid` + cảnh báo, không lặp vô hạn.
+- [ ] Module `meta` của API dùng pool `app_worker`; phần còn lại của API dùng `app_chat` (không đọc được `meta_page_credentials`).
 - [ ] Role DB tối thiểu quyền; ứng dụng không dùng superuser.
 
 ## D. Theo nhiệm vụ (điểm cần soi kỹ)
 | Mã | Soi kỹ |
 |---|---|
-| T00 | Hợp đồng `shared-types` khớp từng dòng mục 6 ngữ cảnh chung; quy tắc phụ thuộc bị lint ép; compose không mở cổng DB. |
+| T00 | Hợp đồng `shared-types` khớp từng dòng mục 6 ngữ cảnh chung; quy tắc phụ thuộc bị lint ép; không có cấu hình nào (Nginx/firewall/systemd) mở cổng DB/Redis; không có Docker/Testcontainers trong repo và `pnpm-lock.yaml`; không còn `zalo` trong mã. |
 | T01 | `GRANT` đúng ma trận (thử INSERT bằng chính role); seed idempotent; hàm SQL có test; không sửa schema gốc. |
 | T02 | Nonce không tái sử dụng; test khứ hồi tiền; âm tính `maskPii` (giá, mã căn); `FakeEmbeddingProvider` xác định. |
 | T03 | Một transaction; dry-run không đổi DB; UPDATE rỗng không sinh outbox; giá trống không thành 0; units không bị tự đổi trạng thái. |
@@ -40,7 +42,7 @@ Dùng sau mỗi nhiệm vụ: đánh dấu từng mục; thiếu mục nào ở 
 | T08 | Validator là hàm thuần có test từng mã vi phạm; sinh lại tối đa 1 lần và chỉ khi còn thời gian; câu mẫu chỉ từ `shared-types`; thoát thẻ dữ liệu; **không PII** trong prompt. |
 | T09 | Lưu tin khách **trước** khi gọi AI; lưu + ticket **cùng transaction**; `delta` chỉ sau commit; idempotency; `finally` giải phóng khóa; điểm lead tính lại (không cộng dồn). |
 | T10 | `acknowledge` là một câu `UPDATE ... RETURNING` (test 20 luồng đồng thời); `meta-assumptions.md` đánh dấu ⚠ rõ; `TOKEN_INVALID` không lặp vô hạn; hằng số Meta gom một nơi; `is_echo` bị bỏ; `DANGKY` giới hạn thử sai. |
-| T11 | Không gửi Messenger trong đường găng chat; idempotent (không gửi trùng); `WINDOW_CLOSED` -> dự phòng; leo thang một lần; múi giờ Asia/Ho_Chi_Minh; chaos test. |
+| T11 | Không gửi Messenger trong đường găng chat; idempotent (không gửi trùng); `WINDOW_CLOSED` -> dự phòng; leo thang một lần; job kiểm tra Page token 15 phút; múi giờ Asia/Ho_Chi_Minh; chaos test. |
 | T12 | Không `innerHTML` với dữ liệu ngoài; payload XSS không thực thi; IME không gửi khi đang gõ; bundle <= 60 KB; chạy với API thật. |
 | T13 | Nhãn metric không chứa id; `/metrics` không public; `ops:forget` không ghi SĐT vào audit; retention xóa theo lô. |
 | T14 | Dataset có bẫy; đáp án đúng với seed; người thứ hai rà soát; ngưỡng đề xuất kèm đánh đổi; không "sửa cho pass". |
@@ -54,7 +56,7 @@ Dùng sau mỗi nhiệm vụ: đánh dấu từng mục; thiếu mục nào ở 
 - [ ] 0 lỗi Nghiêm trọng/Cao còn mở trong `T16-defects.md`; quét PII sạch.
 - [ ] Đã thử với **Facebook Page thật** (staging) và **Gemini thật**; ngưỡng similarity đã hiệu chỉnh bằng embedding thật.
 - [ ] Sao lưu + diễn tập khôi phục đạt; kill-switch thử; runbook được người trực đọc và thử một kịch bản.
-- [ ] Nhân viên trực đã được đào tạo và thử `BATDAU/NHAN/XONG`.
+- [ ] Nhân viên trực đã được đào tạo, đã liên kết bằng `DANGKY` và thử `BATDAU/NHAN/XONG` cùng nút "Nhận xử lý".
 - [ ] Văn bản đồng ý/chính sách quyền riêng tư đã duyệt; thời hạn lưu trữ đã chốt với pháp chế.
 - [ ] Kế hoạch triển khai từng bước (nội bộ -> 10-20% -> 100%) và phương án quay lui đã được phê duyệt.
 

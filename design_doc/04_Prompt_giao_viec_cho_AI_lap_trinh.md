@@ -27,7 +27,7 @@ Bạn là kỹ sư phần mềm full-stack có kinh nghiệm (mức trung cấp-
 3. Phản hồi cho khách không quá 20 giây: hạn chót tổng 18 giây bằng AbortController truyền xuống mọi lời gọi; quá hạn thì trả câu dự phòng và tạo ticket reason=timeout.
 
 ## Công nghệ (bắt buộc)
-TypeScript (strict). Monorepo pnpm. apps/api (NestJS + Fastify), apps/worker (NestJS standalone), apps/widget (Preact + Vite, Shadow DOM), packages/shared-types (zod). PostgreSQL 16 + pgvector, Redis 7, pino, Vitest, Testcontainers, Playwright, Docker Compose. Truy vấn DB bằng node-postgres hoặc Kysely, migration SQL thuần (node-pg-migrate). KHÔNG dùng ORM che mất SQL/pgvector.
+TypeScript (strict). Monorepo pnpm. apps/api (NestJS + Fastify), apps/worker (NestJS standalone), apps/widget (Preact + Vite, Shadow DOM), packages/shared-types (zod). PostgreSQL 16 + pgvector, Redis 7, pino, Vitest, Playwright (không dùng Docker). Truy vấn DB bằng node-postgres hoặc Kysely, migration SQL thuần (node-pg-migrate). KHÔNG dùng ORM che mất SQL/pgvector.
 
 ## Nguyên tắc code
 - Mỗi module nhỏ, có interface rõ, inject phụ thuộc, dễ test. Không logic nghiệp vụ trong controller.
@@ -47,7 +47,7 @@ TypeScript (strict). Monorepo pnpm. apps/api (NestJS + Fastify), apps/worker (Ne
 5. Không làm thêm tính năng ngoài phạm vi giai đoạn.
 
 ## Định nghĩa "xong" (Definition of Done)
-Build sạch, lint sạch, test đơn vị + tích hợp qua, chạy được bằng docker compose, README ghi cách chạy, không còn bí mật trong mã, không có console.log dữ liệu nhạy cảm.
+Build sạch, lint sạch, test đơn vị + tích hợp qua, chạy được bằng `pnpm dev` (Postgres/Redis có sẵn trên máy), README ghi cách chạy, không còn bí mật trong mã, không có console.log dữ liệu nhạy cảm.
 
 Hãy xác nhận đã hiểu bằng cách tóm tắt 3 quy tắc bất biến và liệt kê 5 điều bạn sẽ KHÔNG làm. Sau đó chờ giao giai đoạn P1.
 ```
@@ -63,7 +63,7 @@ GIAI ĐOẠN P1. Mục tiêu: có repo chạy được, CSDL đúng thiết kế
 
 Việc cần làm:
 1. Khởi tạo monorepo pnpm theo cấu trúc trong docs/03 mục 14 (apps/api, apps/worker, apps/widget để trống khung, packages/shared-types). Cấu hình TypeScript strict, eslint, prettier, Vitest.
-2. ops/docker-compose.yml: postgres (image có pgvector), redis, api, worker. Cổng DB/Redis không mở ra ngoài host (chỉ mạng nội bộ compose; cho phép override ở file dev).
+2. Không dùng Docker. Dùng PostgreSQL (có pgvector) và Redis đã cài sẵn trên máy; `.env.example` + `pnpm infra:check` kiểm tra kết nối/extension; `pnpm dev` chạy api + worker. DB/Redis chỉ lắng nghe 127.0.0.1.
 3. db/migrations: chuyển docs/schema.sql thành migration 0001_init.sql (giữ nguyên nội dung). Script `pnpm db:migrate`.
 4. packages/crypto (hoặc common/crypto): 
    - encrypt/decrypt AES-256-GCM, định dạng [1 byte version][12 byte nonce][ciphertext][16 byte tag], khóa lấy từ biến môi trường (mô phỏng Vault), hỗ trợ nhiều phiên bản khóa.
@@ -77,7 +77,7 @@ Việc cần làm:
 8. Dữ liệu mẫu: db/seed với 1 dự án giả (khoảng 40 căn, 15 tiện ích, 5 chính sách, 20 FAQ) để test.
 
 Tiêu chí hoàn thành:
-- `docker compose up` rồi `pnpm db:migrate && pnpm seed` chạy sạch.
+- `pnpm infra:check && pnpm db:migrate && pnpm seed` chạy sạch.
 - Test: mã hóa/giải mã khứ hồi, HMAC ổn định, chuẩn hóa SĐT; import dry-run báo lỗi đúng dòng; đổi giá 1 căn tạo sự kiện chunk.rebuild và cập nhật đúng 1 chunk; hybrid_search tìm đúng chunk trong ít nhất 25/30 câu mẫu của seed (viết bộ 30 câu này vào eval/retrieval.jsonl).
 - README cách chạy.
 
@@ -210,7 +210,7 @@ Việc cần làm:
 4. Quan sát: metrics Prometheus, dashboard Grafana (json), cảnh báo theo bảng docs/03 mục 12.2, log JSON có trace_id.
 5. Job dọn dữ liệu theo thời hạn lưu trữ (docs/02 mục 7.5) và chức năng ẩn danh hóa khách (script/endpoint nội bộ) có audit.
 6. Công tắc khẩn cấp: sites.is_active=false làm widget và API ngừng phục vụ trong < 1 phút (cache ngắn).
-7. CI/CD (GitHub Actions hoặc tương đương): lint, test, build, scan, build image; script triển khai và quay lui; sổ tay vận hành docs/runbook.md (xử lý Meta/Messenger lỗi, Page token hỏng, Gemini lỗi, outbox tồn đọng, khôi phục DB).
+7. CI/CD (GitHub Actions hoặc tương đương): lint, test, build, scan, đóng gói bản phát hành (tarball); script triển khai (systemd + Nginx, không Docker) và quay lui; sổ tay vận hành docs/runbook.md (xử lý Meta/Messenger lỗi, Page token hỏng, Gemini lỗi, outbox tồn đọng, khôi phục DB).
 8. Sao lưu: cấu hình pgBackRest/WAL-G (hoặc pg_dump + WAL) và script diễn tập khôi phục.
 
 Tiêu chí: đạt toàn bộ ngưỡng ở docs/01 mục 7.3 trên môi trường staging; báo cáo eval và k6 đính kèm; danh sách lỗi bảo mật còn mở (phải rỗng với mức cao).

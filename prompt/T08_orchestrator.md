@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend cấp cao trong nhóm trung cấp (module quan trọng nhất; làm cẩn thận).
 **Phụ thuộc:** T00 (hợp đồng), T02 (`extractMoneyVnd`, `extractAreasM2`, `maskPii`), T05 (RetrievalService, ToolRunner, `evaluateRetrieval`), T07 (`ResilientLlm`, Fake). Trong lúc chờ, dùng Fake/Stub theo interface.
 **Sở hữu:** `apps/api/src/modules/orchestrator/`, `eval/orchestrator/`.
-**Đọc thêm:** tài liệu 03 mục 4.3, 4.4, 5 (toàn bộ); tài liệu 04 Phụ lục A, B.
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 4.3, 4.4, 5 (toàn bộ); tài liệu `design_doc\04_Prompt_giao_viec_cho_AI_lap_trinh.md`  Phụ lục A, B.
 
 ## 1. Mục tiêu
 Cài đặt `Orchestrator.handle()` (mục 6 ngữ cảnh chung) bảo đảm **3 quy tắc bất biến**: (1) chỉ dùng dữ liệu DB, (2) thiếu dữ liệu thì trả `handoff`, (3) không vượt hạn chót. Kết quả là **một trong ba** `OrchestratorResult` — chat module (T09) lo phần lưu trữ, ticket và SSE.
@@ -31,11 +31,11 @@ Mọi bước lỗi/quá hạn đều ra **kết quả có kiểm soát** (khôn
 - **Khi nào được bỏ qua LLM và handoff `no_data`:** `enough=false` **và** ý định sơ bộ **không** thuộc nhóm "tra cứu căn" (từ khóa phòng ngủ/giá/diện tích/hướng/căn) **và** không phải chào hỏi ngắn (chitchat) (<= 6 từ, không chứa từ hỏi dự án). Nếu khách hỏi tra cứu căn thì vẫn gọi LLM vì công cụ `search_units` có thể trả lời. Hằng số/luật ghi rõ trong code + README + test.
 
 ### 3.3 Prompt (`prompt-builder.ts`)
-- System prompt lấy từ `ai_prompts` (bản `is_active` của `sites.prompt_id`), thay biến `{{assistant_name}}, {{brand_name}}, {{project_names}}, {{customer_name}}` và khối dữ liệu `{{project_info}}, {{retrieved_chunks}}, {{tool_results}}, {{customer_profile}}, {{conversation_summary}}` (xem tài liệu 04 Phụ lục A). Cache prompt 60 giây. Prompt không tồn tại -> dùng bản mặc định nhúng trong mã và log cảnh báo.
+- System prompt lấy từ `ai_prompts` (bản `is_active` của `sites.prompt_id`), thay biến `{{assistant_name}}, {{brand_name}}, {{project_names}}, {{customer_name}}` và khối dữ liệu `{{project_info}}, {{retrieved_chunks}}, {{tool_results}}, {{customer_profile}}, {{conversation_summary}}` (xem tài liệu `design_doc\04_Prompt_giao_viec_cho_AI_lap_trinh.md`  Phụ lục A). Cache prompt 60 giây. Prompt không tồn tại -> dùng bản mặc định nhúng trong mã và log cảnh báo.
 - **Cách bọc dữ liệu:** mỗi chunk dạng `<chunk id="{id}" source="{sourceType}">nội dung</chunk>`; kết quả công cụ dạng `<tool name="..." >JSON</tool>`; **thoát** ký tự `<` `>` trong nội dung dữ liệu để dữ liệu không thể đóng thẻ sớm. Nội dung dữ liệu luôn nằm trong khối được khai báo là "dữ liệu".
 - `customer_profile`: chỉ họ tên gọi, ngân sách, số phòng ngủ, mục đích, thời điểm, khu vực... **Tuyệt đối không** SĐT/email.
 - Lịch sử: tối đa `HISTORY_TURNS` (8) lượt gần nhất (đã che PII) + `summary`.
-- Công cụ: 5 `ToolDef` từ T05. `responseSchema` = JSON schema tài liệu 04 Phụ lục B. `temperature` 0.2, `maxOutputTokens` 700 (đọc từ `llm_config`).
+- Công cụ: 5 `ToolDef` từ T05. `responseSchema` = JSON schema tài liệu `design_doc\04_Prompt_giao_viec_cho_AI_lap_trinh.md`  Phụ lục B. `temperature` 0.2, `maxOutputTokens` 700 (đọc từ `llm_config`).
 
 ### 3.4 Vòng gọi LLM
 - Lượt 1: gọi LLM. Nếu trả `toolCalls`: chạy qua `ToolRunner` (T05) (tối đa 3 công cụ/lượt, song song nếu độc lập), thu `sourceIds`, đưa kết quả vào lượt 2 (không cho gọi công cụ lần nữa: truyền `tools: undefined` ở lượt 2). Lượt cuối phải trả JSON đúng schema.
@@ -55,7 +55,7 @@ Mọi bước lỗi/quá hạn đều ra **kết quả có kiểm soát** (khôn
 8. **Hứa hẹn cấm:** mẫu từ khóa "cam kết lợi nhuận", "đảm bảo sinh lời", "chắc chắn tăng giá", "chiết khấu X%" mà X% không có trong nguồn -> `FORBIDDEN_PROMISE`.
 Kết quả: `{ ok, violations[], sanitizedAnswer?, validSourceIds }`.
 
-### 3.6 Quyết định kết quả (`decide.ts`) — bảng quyết định tài liệu 03 mục 4.4
+### 3.6 Quyết định kết quả (`decide.ts`) — bảng quyết định tài liệu `design_doc\03_design_system.md`  mục 4.4
 | Tình huống | Kết quả |
 |---|---|
 | validator ok, `answerable=true` | `answer` |
@@ -82,7 +82,7 @@ Mỗi dòng bảng quyết định mục 3.6 có ≥ 1 test. Thêm:
 - **Công cụ:** AI gọi `project_id` ngoài site -> bị từ chối, lượt 2 vẫn chạy; tham số sai -> lỗi thân thiện; tối đa 1 vòng công cụ (không vòng lặp vô hạn).
 - **JSON hỏng** -> thử lại 1 lần -> vẫn hỏng -> `handoff(llm_error)`.
 - `profile_updates` phi lý bị loại.
-- Bộ **`eval/orchestrator/cases.jsonl`** >= 40 ca (chia nhóm A-F như tài liệu 01 mục 7.2) + runner `pnpm eval:orch --provider fake|live` (live chỉ khi có khóa) in bảng pass/fail theo nhóm. Với `fake`, kịch bản LLM giả theo từng ca để kiểm tra logic validator/quyết định (không đánh giá chất lượng AI).
+- Bộ **`eval/orchestrator/cases.jsonl`** >= 40 ca (chia nhóm A-F như tài liệu `design_doc\01_plan.md`  mục 7.2) + runner `pnpm eval:orch --provider fake|live` (live chỉ khi có khóa) in bảng pass/fail theo nhóm. Với `fake`, kịch bản LLM giả theo từng ca để kiểm tra logic validator/quyết định (không đánh giá chất lượng AI).
 
 ## 5. Tiêu chí hoàn thành (DoD)
 - [ ] `handle()` trả đúng 1 trong 3 kiểu kết quả cho mọi đầu vào, **không ném lỗi** ra ngoài (trừ lỗi lập trình) và không bao giờ vượt `deadlineAt` + 300 ms.

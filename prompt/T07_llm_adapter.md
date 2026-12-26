@@ -3,7 +3,7 @@
 **Vai trò:** Kỹ sư backend (tích hợp bên thứ ba).
 **Phụ thuộc:** T00 (hợp đồng `LLMProvider`, `EmbeddingProvider`, `LLMError`).
 **Sở hữu:** `packages/llm/` (toàn bộ mã nhà cung cấp, registry, resilient, fake; dùng chung cho api và worker) và `apps/api/src/modules/llm/` (lớp bọc NestJS mỏng: `LlmModule`, provider inject).
-**Đọc thêm:** tài liệu 03 mục 6; tài liệu 04 (không cần đọc P3 chi tiết).
+**Đọc thêm:** tài liệu `design_doc\03_design_system.md`  mục 6; tài liệu `design_doc\04_Prompt_giao_viec_cho_AI_lap_trinh.md`  (không cần đọc P3 chi tiết).
 
 ## 1. Mục tiêu
 Một lớp gọi AI **bền vững, có thể thay nhà cung cấp bằng cấu hình**, tôn trọng hạn chót 18 giây, tự chuyển nhà cung cấp dự phòng, có Fake để các agent khác test không cần mạng.

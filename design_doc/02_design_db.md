@@ -941,7 +941,7 @@ WHERE c.anonymized\_at IS NULL;
 | **Role** | **Dùng bởi** | **Quyền** |
 | --- | --- | --- |
 | app\_chat | Dịch vụ API chat | Đọc dữ liệu dự án và knowledge\_chunks. Ghi customers, chat\_\*, handoff\_tickets, outbox\_events. KHÔNG đọc meta\_page\_credentials, audit\_logs |
-| app\_worker | Worker nền | Đọc/ghi outbox\_events, knowledge\_chunks, notification\_deliveries, meta\_\*. Đọc customers để giải mã SĐT khi gửi thông báo |
+| app\_worker | Worker nền; module nhận webhook Facebook của API | Đọc/ghi outbox\_events, knowledge\_chunks, notification\_deliveries, handoff\_tickets, staff\_members, meta\_\*. Cập nhật giờ kết thúc ca (staff\_shifts) và lead\_status của khách. Đọc customers để giải mã SĐT khi gửi thông báo |
 | app\_admin | Công cụ import/quản trị | Ghi nhóm B, sites, ai\_prompts, staff\_\*. Không đọc nội dung chat |
 | app\_report | BI, báo cáo | Chỉ SELECT trên view đã che PII (v\_lead\_overview, v\_unanswered\_questions) |
 | dba | Quản trị CSDL | Toàn quyền, truy cập qua bastion/VPN, mọi phiên được ghi log |
