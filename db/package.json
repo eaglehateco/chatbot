@@ -1,0 +1,11 @@
+{
+  "name": "@app/db",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"process.exit(0)\"",
+    "typecheck": "node -e \"process.exit(0)\"",
+    "migrate": "node -e \"process.stderr.write('Migrations are implemented in T01.\\n'); process.exit(1)\"",
+    "seed": "node -e \"process.stderr.write('Seed data is implemented in T01.\\n'); process.exit(1)\""
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+pnpm-lock.yaml
+design_doc/
+prompt/
+*.docx
+*.zip
