@@ -13,7 +13,7 @@ function createValidWorkerEnv(
     REDIS_URL: 'redis://127.0.0.1:6379/0',
     DATA_ENCRYPTION_KEYS: JSON.stringify({ '1': VALID_AES_KEY }),
     DATA_ENCRYPTION_ACTIVE_VERSION: '1',
-    PHONE_HASH_PEPPER: 'secret-pepper-value-1234',
+    PHONE_HASH_PEPPER: 'secret-pepper-value-1234-abcdefgh',
     ...overrides,
   };
 }
@@ -26,8 +26,14 @@ describe('Worker loadConfig', () => {
     expect(cfg.MESSENGER_WINDOW_HOURS).toBe(24);
   });
 
+  it('từ chối PHONE_HASH_PEPPER ngắn hơn 32 byte', () => {
+    expect(() => loadConfig(createValidWorkerEnv({ PHONE_HASH_PEPPER: 'x'.repeat(31) }))).toThrow(
+      /PHONE_HASH_PEPPER/,
+    );
+  });
+
   it('báo lỗi rõ khi thiếu biến bắt buộc và không in bí mật', () => {
-    const secretPepper = 'ULTRA_SECRET_PEPPER_DO_NOT_LEAK';
+    const secretPepper = 'ULTRA_SECRET_PEPPER_DO_NOT_LEAK_1';
     let caught: unknown;
     try {
       loadConfig(

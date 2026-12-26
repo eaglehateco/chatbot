@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'AI_UNAVAILABLE'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
 export class AppError extends Error {

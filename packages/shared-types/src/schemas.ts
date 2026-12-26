@@ -15,6 +15,7 @@ export const ErrorCodeSchema = z.enum([
   'AI_UNAVAILABLE',
   'FORBIDDEN',
   'NOT_FOUND',
+  'NOT_IMPLEMENTED',
   'INTERNAL',
 ]);
 
@@ -103,7 +104,8 @@ const OptionalPhoneSchema = z
   .refine(
     (val) => {
       if (val === null || val === undefined) return true;
-      const compact = val.replace(/[\s.-]/g, '');
+      // Same accepted forms as normalizePhoneVN in @app/core-utils, including "(+84)912345678"
+      const compact = val.replace(/^\((\+?84)\)/, '$1').replace(/[\s.-]/g, '');
       return VN_PHONE_REGEX.test(compact);
     },
     { message: 'Số điện thoại Việt Nam không hợp lệ' },
@@ -123,10 +125,65 @@ const OptionalEmailSchema = z
     { message: 'Email không hợp lệ' },
   );
 
+// eslint-disable-next-line no-control-regex -- intentionally stripping control characters
+const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F-\u009F]+/g;
+
+function truncateChars(value: string, max: number): string {
+  return Array.from(value).slice(0, max).join('');
+}
+
+const FullNameSchema = z
+  .string()
+  .transform((v) => v.replace(CONTROL_CHARS_REGEX, ' ').replace(/\s+/g, ' ').trim())
+  .pipe(z.string().min(2).max(80).regex(/\p{L}/u, 'Họ tên phải có chữ cái'));
+
+const MAX_SOURCE_URL_CHARS = 500;
+const UTM_KEYS = ['source', 'medium', 'campaign', 'term', 'content'] as const;
+const MAX_UTM_VALUE_CHARS = 100;
+
+/*
+ * The three fields below are tracking data set by the host page, not typed by the customer.
+ * Unusable values are dropped or cut instead of rejected, so they never cost a registration.
+ */
+const SourceUrlSchema = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const url = v?.replace(CONTROL_CHARS_REGEX, '').trim();
+    if (!url || !/^https?:\/\//i.test(url) || !z.string().url().safeParse(url).success) {
+      return undefined;
+    }
+    return truncateChars(url, MAX_SOURCE_URL_CHARS);
+  });
+
+const UtmSchema = z
+  .record(z.unknown())
+  .optional()
+  .transform((raw) => {
+    if (raw === undefined) return undefined;
+    const utm: Partial<Record<(typeof UTM_KEYS)[number], string>> = {};
+    for (const key of UTM_KEYS) {
+      const value = raw[key];
+      if (typeof value !== 'string') continue;
+      const clean = value.replace(CONTROL_CHARS_REGEX, ' ').trim();
+      if (clean !== '') utm[key] = truncateChars(clean, MAX_UTM_VALUE_CHARS);
+    }
+    return utm;
+  });
+
+/** Project UUID from `data-project`. The API still has to check it belongs to the site. */
+const ProjectHintSchema = z
+  .string()
+  .optional()
+  .transform((v) => {
+    const parsed = z.string().trim().uuid().safeParse(v);
+    return parsed.success ? parsed.data.toLowerCase() : undefined;
+  });
+
 /** POST /v1/leads request body (Section 4.2 & 8.2 of 03_design_system.md) */
 export const LeadRequestSchema = z
   .object({
-    full_name: z.string().trim().min(2).max(80),
+    full_name: FullNameSchema,
     phone: OptionalPhoneSchema,
     email: OptionalEmailSchema,
     consent: z.literal(true, {
@@ -134,8 +191,9 @@ export const LeadRequestSchema = z
     }),
     consent_version: z.string().trim().min(1).max(64),
     turnstile_token: z.string().min(1).optional(),
-    source_url: z.string().url().max(2048).optional(),
-    utm: z.record(z.string().max(64), z.string().max(256)).optional(),
+    source_url: SourceUrlSchema,
+    utm: UtmSchema,
+    project_hint: ProjectHintSchema,
   })
   .strict()
   .superRefine((data, ctx) => {

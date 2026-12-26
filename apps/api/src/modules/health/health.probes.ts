@@ -16,6 +16,8 @@ export function createRealHealthProbes(databaseUrl: string, redisUrl: string): H
     connectionTimeoutMillis: PROBE_TIMEOUT_MS,
     query_timeout: PROBE_TIMEOUT_MS,
   });
+  // An idle connection dropped by Postgres emits 'error' on the pool; unhandled, it kills the API
+  pool.on('error', () => undefined);
 
   const redis = new Redis(redisUrl, {
     connectTimeout: PROBE_TIMEOUT_MS,

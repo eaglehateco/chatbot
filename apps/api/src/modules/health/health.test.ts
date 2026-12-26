@@ -17,7 +17,7 @@ function buildTestConfig() {
     JWT_KID: 'k1',
     DATA_ENCRYPTION_KEYS: JSON.stringify({ '1': TEST_AES_KEY }),
     DATA_ENCRYPTION_ACTIVE_VERSION: '1',
-    PHONE_HASH_PEPPER: 'test-pepper-16-chars',
+    PHONE_HASH_PEPPER: 'test-pepper-with-at-least-32-bytes',
   });
 }
 

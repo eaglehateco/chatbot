@@ -99,6 +99,38 @@ describe('GlobalExceptionFilter', () => {
     });
   });
 
+  it.each([
+    [413, 'FST_ERR_CTP_BODY_TOO_LARGE', 'MESSAGE_TOO_LONG'],
+    [415, 'FST_ERR_CTP_INVALID_MEDIA_TYPE', 'VALIDATION_ERROR'],
+  ])('giữ mã %d cho lỗi phía client của Fastify (%s)', (statusCode, code, expectedCode) => {
+    const { host, getResult } = createMockHost({ headers: {} });
+    filter.catch(Object.assign(new Error('raw detail'), { statusCode, code }), host);
+
+    const result = getResult();
+    expect(result.statusCode).toBe(statusCode);
+    expect(ErrorResponseSchema.parse(result.sentBody).error.code).toBe(expectedCode);
+    expect(JSON.stringify(result.sentBody)).not.toContain('raw detail');
+  });
+
+  it('lỗi lạ có statusCode nhưng không phải của Fastify vẫn trả 500', () => {
+    const { host, getResult } = createMockHost({ headers: {} });
+    filter.catch(Object.assign(new Error('upstream'), { statusCode: 404 }), host);
+    expect(getResult().statusCode).toBe(500);
+  });
+
+  it('endpoint chưa làm trả 501 NOT_IMPLEMENTED đúng định dạng lỗi chuẩn', () => {
+    for (const err of [
+      new AppError('NOT_IMPLEMENTED', 501, 'Tính năng chưa được hỗ trợ'),
+      new HttpException('x', HttpStatus.NOT_IMPLEMENTED),
+    ]) {
+      const { host, getResult } = createMockHost({ headers: {} });
+      filter.catch(err, host);
+      const { statusCode, sentBody } = getResult();
+      expect(statusCode).toBe(501);
+      expect(ErrorResponseSchema.parse(sentBody).error.code).toBe('NOT_IMPLEMENTED');
+    }
+  });
+
   it('ánh xạ NestJS HttpException chuẩn định dạng lỗi', () => {
     const { host, getResult } = createMockHost({ headers: {} });
     filter.catch(new HttpException('Không tìm thấy tài nguyên', HttpStatus.NOT_FOUND), host);

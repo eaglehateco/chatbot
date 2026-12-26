@@ -13,7 +13,7 @@ function createValidEnv(overrides: Record<string, string | undefined> = {}): Nod
     JWT_KID: 'k1',
     DATA_ENCRYPTION_KEYS: JSON.stringify({ '1': VALID_AES_KEY }),
     DATA_ENCRYPTION_ACTIVE_VERSION: '1',
-    PHONE_HASH_PEPPER: 'secret-pepper-value-1234',
+    PHONE_HASH_PEPPER: 'secret-pepper-value-1234-abcdefgh',
     ...overrides,
   };
 }
@@ -48,6 +48,12 @@ describe('API loadConfig', () => {
     expect(err.message).toContain('PHONE_HASH_PEPPER');
     expect(err.message).not.toContain(secretJwt);
     expect(err.message).not.toContain(VALID_AES_KEY);
+  });
+
+  it('từ chối PHONE_HASH_PEPPER ngắn hơn 32 byte', () => {
+    expect(() => loadConfig(createValidEnv({ PHONE_HASH_PEPPER: 'x'.repeat(31) }))).toThrow(
+      /PHONE_HASH_PEPPER/,
+    );
   });
 
   it('từ chối khi active encryption key version không tồn tại trong DATA_ENCRYPTION_KEYS', () => {

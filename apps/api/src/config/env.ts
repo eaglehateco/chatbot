@@ -89,7 +89,10 @@ const ApiEnvSchema = z
     JWT_KID: z.string().trim().min(1, 'Required'),
     DATA_ENCRYPTION_KEYS: EncryptionKeysSchema,
     DATA_ENCRYPTION_ACTIVE_VERSION: z.string().trim().min(1, 'Required'),
-    PHONE_HASH_PEPPER: z.string().min(16, 'Must be at least 16 characters'),
+    // Same rule as createCrypto() in @app/core-utils, so a bad pepper fails at startup
+    PHONE_HASH_PEPPER: z
+      .string()
+      .refine((v) => Buffer.byteLength(v, 'utf8') >= 32, 'Must be at least 32 bytes'),
 
     GEMINI_API_KEY: z.string().min(1).optional(),
     META_APP_ID: z.string().min(1).optional(),

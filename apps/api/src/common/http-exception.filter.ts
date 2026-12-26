@@ -22,11 +22,23 @@ function mapHttpStatusToErrorCode(status: number): ErrorCode {
       return 'MESSAGE_TOO_LONG';
     case HttpStatus.TOO_MANY_REQUESTS:
       return 'RATE_LIMITED';
+    case HttpStatus.NOT_IMPLEMENTED:
+      return 'NOT_IMPLEMENTED';
     case HttpStatus.SERVICE_UNAVAILABLE:
       return 'AI_UNAVAILABLE';
     default:
-      return 'INTERNAL';
+      return status >= 400 && status < 500 ? 'VALIDATION_ERROR' : 'INTERNAL';
   }
+}
+
+/** Client errors raised by Fastify itself (body too large, bad content type) are not HttpException. */
+function getFastifyClientStatus(exception: unknown): number | null {
+  if (!(exception instanceof Error)) return null;
+  const { code, statusCode } = exception as Error & { code?: unknown; statusCode?: unknown };
+  if (typeof code !== 'string' || !code.startsWith('FST_ERR_')) return null;
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500
+    ? statusCode
+    : null;
 }
 
 @Catch()
@@ -75,6 +87,24 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         this.logger.warn({ trace_id: traceId, status, code }, 'Client HttpException');
       }
       void reply.status(status).send(body);
+      return;
+    }
+
+    const fastifyStatus = getFastifyClientStatus(exception);
+    if (fastifyStatus !== null) {
+      const code = mapHttpStatusToErrorCode(fastifyStatus);
+      const body: ErrorResponse = {
+        error: {
+          code,
+          message:
+            fastifyStatus === 413
+              ? 'Nội dung gửi lên vượt quá dung lượng cho phép.'
+              : 'Yêu cầu không hợp lệ.',
+          trace_id: traceId,
+        },
+      };
+      this.logger.warn({ trace_id: traceId, status: fastifyStatus, code }, 'Fastify client error');
+      void reply.status(fastifyStatus).send(body);
       return;
     }
 

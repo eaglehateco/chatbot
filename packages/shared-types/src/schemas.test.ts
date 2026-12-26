@@ -71,9 +71,53 @@ describe('LeadRequestSchema', () => {
     expect(parsed.success).toBe(false);
   });
 
+  it.each(['(+84)912345678', '(84) 912 345 678', '+84 912 345 678', '091.234.5678'])(
+    'chấp nhận mọi kiểu viết SĐT mà normalizePhoneVN hiểu: %s',
+    (phone) => {
+      expect(LeadRequestSchema.safeParse({ ...baseLead, phone }).success).toBe(true);
+    },
+  );
+
   it('từ chối SĐT không hợp lệ hoặc tên quá ngắn', () => {
     expect(LeadRequestSchema.safeParse({ ...baseLead, phone: '12345' }).success).toBe(false);
     expect(LeadRequestSchema.safeParse({ ...baseLead, full_name: 'A' }).success).toBe(false);
+  });
+
+  it('làm sạch họ tên và từ chối chuỗi toàn ký hiệu, số', () => {
+    const parse = (full_name: string) => LeadRequestSchema.safeParse({ ...baseLead, full_name });
+    expect(parse('  Nguyễn \u0000\n  Văn   Nam ').data?.full_name).toBe('Nguyễn Văn Nam');
+    for (const bad of ['!!!---', '12345', ' \u0007A ', 'a'.repeat(81)]) {
+      expect(parse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('source_url chỉ giữ http/https, cắt 500 ký tự, giá trị hỏng không làm mất đăng ký', () => {
+    const parse = (source_url: string) =>
+      LeadRequestSchema.parse({ ...baseLead, source_url }).source_url;
+    expect(parse('https://abc.vn/du-an')).toBe('https://abc.vn/du-an');
+    expect(parse(`https://abc.vn/?q=${'a'.repeat(3000)}`)).toHaveLength(500);
+    for (const bad of ['javascript:alert(1)', 'file:///C:/a.html', 'khong-phai-url', '']) {
+      expect(parse(bad), bad).toBeUndefined();
+    }
+  });
+
+  it('utm chỉ giữ 5 khóa cho phép và cắt 100 ký tự', () => {
+    const parsed = LeadRequestSchema.parse({
+      ...baseLead,
+      utm: { source: ' facebook ', term: 'x'.repeat(300), content: 5, medium: '', fbclid: 'abc' },
+    });
+    expect(parsed.utm).toEqual({ source: 'facebook', term: 'x'.repeat(100) });
+  });
+
+  it('project_hint nhận UUID; sai định dạng thì bỏ qua thay vì từ chối', () => {
+    const id = 'AAAAAAAA-1111-4111-8111-111111111111';
+    const parse = (project_hint: unknown) =>
+      LeadRequestSchema.safeParse({ ...baseLead, project_hint });
+    expect(parse(id).data?.project_hint).toBe(id.toLowerCase());
+    expect(parse('SUNRISE_RIVERSIDE')).toMatchObject({ success: true });
+    expect(parse('SUNRISE_RIVERSIDE').data?.project_hint).toBeUndefined();
+    expect(parse(undefined).success).toBe(true);
+    expect(parse(123).success).toBe(false);
   });
 
   it('từ chối trường thừa', () => {
