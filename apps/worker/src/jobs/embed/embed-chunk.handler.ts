@@ -18,6 +18,14 @@ export class EmbeddingDimensionError extends Error {
   }
 }
 
+/** The provider answered, but its result for this content is unusable. */
+export class EmbeddingDataError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EmbeddingDataError';
+  }
+}
+
 interface PendingChunkRow {
   id: string;
   content: string;
@@ -37,7 +45,7 @@ function assertValidVector(vec: number[] | undefined, expectedDims: number): num
   for (let i = 0; i < vec.length; i += 1) {
     const val = vec[i];
     if (typeof val !== 'number' || !Number.isFinite(val)) {
-      throw new Error(`Embedding vector contains non-finite value at index ${i}`);
+      throw new EmbeddingDataError(`Embedding vector contains non-finite value at index ${i}`);
     }
   }
   return vec;
@@ -47,12 +55,18 @@ function formatPgVector(vec: readonly number[]): string {
   return `[${vec.join(',')}]`;
 }
 
-function isTransientError(err: unknown): boolean {
-  if (err instanceof EmbeddingDimensionError) return false;
-  if (err instanceof LLMError) {
-    return err.retryable || err.code === 'ABORTED';
-  }
-  return false;
+/**
+ * True only for errors caused by the content itself. Anything unknown (network failure, bug) is
+ * retried by the runner instead, so an outage never marks healthy chunks as `failed`.
+ */
+function isDataError(err: unknown): boolean {
+  if (err instanceof EmbeddingDataError) return true;
+  return err instanceof LLMError && !err.retryable && err.code !== 'ABORTED';
+}
+
+/** Blocked or unusable content is certain; other rejections may also be a bad key or config. */
+function isCertainlyContentError(err: unknown): boolean {
+  return err instanceof EmbeddingDataError || (err instanceof LLMError && err.code === 'BLOCKED');
 }
 
 /**
@@ -117,8 +131,8 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
       }
     }
 
-    const permanentFailedIds: string[] = [];
-    let deferredTransientError: unknown = null;
+    let permanentFailed: PendingChunkRow[] = [];
+    let deferredError: unknown = null;
 
     // 2. Call provider in batch for cache misses
     if (cacheMisses.length > 0) {
@@ -128,18 +142,20 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
           ctx.signal,
         );
         if (vectors.length !== cacheMisses.length) {
-          throw new Error(
+          throw new EmbeddingDataError(
             `Embedding count mismatch: requested ${cacheMisses.length}, received ${vectors.length}`,
           );
         }
+        // Validate the whole batch first, so that a bad vector does not leave it half recorded
+        const valid = vectors.map((v) => assertValidVector(v, EXPECTED_VECTOR_DIMENSIONS));
         for (let i = 0; i < cacheMisses.length; i += 1) {
           const chunk = cacheMisses[i] as PendingChunkRow;
-          const vec = assertValidVector(vectors[i], EXPECTED_VECTOR_DIMENSIONS);
+          const vec = valid[i] as number[];
           toWrite.push({ id: chunk.id, contentHash: chunk.content_hash, vector: vec });
           await cache.set(provider.model, chunk.content_hash, vec);
         }
       } catch (batchErr) {
-        if (batchErr instanceof EmbeddingDimensionError || isTransientError(batchErr)) {
+        if (!isDataError(batchErr)) {
           throw batchErr;
         }
 
@@ -149,26 +165,30 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
           'Batch embedding failed with data error; falling back to per-chunk isolation',
         );
 
+        let isolatedSuccesses = 0;
+        let ambiguousError: unknown = null;
         for (const chunk of cacheMisses) {
           try {
             const singleVecs = await provider.embed([chunk.content], ctx.signal);
             const vec = assertValidVector(singleVecs[0], EXPECTED_VECTOR_DIMENSIONS);
             toWrite.push({ id: chunk.id, contentHash: chunk.content_hash, vector: vec });
+            isolatedSuccesses += 1;
             await cache.set(provider.model, chunk.content_hash, vec);
           } catch (singleErr) {
-            if (singleErr instanceof EmbeddingDimensionError) {
-              throw singleErr;
+            if (!isDataError(singleErr)) {
+              // Stop calling a struggling provider; finished chunks are saved, the rest retried
+              deferredError = singleErr;
+              break;
             }
-            if (isTransientError(singleErr)) {
-              deferredTransientError = singleErr;
-            } else {
-              permanentFailedIds.push(chunk.id);
-              ctx.logger.error(
-                { chunkId: chunk.id, eventId: event.id },
-                'Permanent embedding failure on chunk; marking embedding_status=failed',
-              );
-            }
+            permanentFailed.push(chunk);
+            if (!isCertainlyContentError(singleErr)) ambiguousError = singleErr;
           }
+        }
+
+        // Every chunk rejected without a clear content reason: most likely the API key or config
+        if (ambiguousError && cacheMisses.length > 1 && isolatedSuccesses === 0) {
+          permanentFailed = [];
+          deferredError = ambiguousError;
         }
       }
     }
@@ -179,7 +199,8 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
         `UPDATE knowledge_chunks kc
          SET embedding = v.vec::vector(768),
              embedding_model = $1,
-             embedding_status = 'done'
+             embedding_status = 'done',
+             metadata = kc.metadata - '_embed_retry'
          FROM UNNEST($2::uuid[], $3::text[], $4::text[]) AS v(id, ch, vec)
          WHERE kc.id = v.id AND kc.content_hash = v.ch`,
         [
@@ -192,12 +213,17 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
     }
 
     // 4. Mark permanently failed chunks as `failed` without blocking the other 49 chunks
-    if (permanentFailedIds.length > 0) {
+    if (permanentFailed.length > 0) {
+      ctx.logger.error(
+        { eventId: event.id, chunkIds: permanentFailed.map((c) => c.id) },
+        'Permanent embedding failure on chunks; marking embedding_status=failed',
+      );
       await ctx.db.query(
-        `UPDATE knowledge_chunks
+        `UPDATE knowledge_chunks kc
          SET embedding_status = 'failed'
-         WHERE id = ANY($1::uuid[]) AND embedding_status = 'pending'`,
-        [permanentFailedIds],
+         FROM UNNEST($1::uuid[], $2::text[]) AS v(id, ch)
+         WHERE kc.id = v.id AND kc.content_hash = v.ch AND kc.embedding_status = 'pending'`,
+        [permanentFailed.map((c) => c.id), permanentFailed.map((c) => c.content_hash)],
       );
     }
 
@@ -205,14 +231,14 @@ export function createEmbedChunkHandler(options: EmbedChunkHandlerOptions): Outb
       {
         eventId: event.id,
         embedded: toWrite.length,
-        failed: permanentFailedIds.length,
+        failed: permanentFailed.length,
         model: provider.model,
       },
       'Completed embed.chunk batch',
     );
 
-    if (deferredTransientError) {
-      throw deferredTransientError;
+    if (deferredError) {
+      throw deferredError;
     }
   };
 }

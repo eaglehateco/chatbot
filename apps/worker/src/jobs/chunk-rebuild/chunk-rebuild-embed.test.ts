@@ -97,6 +97,14 @@ describe.skipIf(skipInUnitOnlyCi)(
       const policyChunks = chunks.rows.filter((c) => c.source_type === 'policy');
       expect(policyChunks).toHaveLength(4);
       expect(policyChunks.every((c) => !c.content.includes('2025'))).toBe(true);
+
+      // Full-text phải tìm được căn theo riêng số căn ("A1-1102" vốn bị tách thành "-1102")
+      const byNumber = await workerDb.query<{ title: string }>(
+        `SELECT title FROM knowledge_chunks
+         WHERE project_id = $1::uuid AND is_active AND tsv @@ to_tsquery('simple', '1102')`,
+        [projectId],
+      );
+      expect(byNumber.rows).toEqual([{ title: 'Căn A1-1102' }]);
     });
 
     it('chạy rebuild 2 lần không đổi dữ liệu -> lần 2 tạo 0 thay đổi và 0 lời gọi embed (idempotent)', async () => {

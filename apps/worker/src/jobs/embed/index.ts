@@ -1,5 +1,6 @@
 export {
   createEmbedChunkHandler,
+  EmbeddingDataError,
   EmbeddingDimensionError,
   type EmbedChunkHandlerOptions,
 } from './embed-chunk.handler';

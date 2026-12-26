@@ -10,6 +10,7 @@ import {
   estimateVietnameseTokens,
   splitDocumentChunks,
 } from './index';
+import { formatVnDate } from '../local-date';
 
 const FORBIDDEN_PATTERNS = [/\bnull\b/i, /\bundefined\b/i, /\bNaN\b/, /\[object Object\]/];
 
@@ -46,10 +47,74 @@ describe('chunk-templates & document-chunker (thuần, xác định, không null
       expect(next.contentHash).toBe(first.contentHash);
       expect(next.title).toBe('Căn A1-1205');
     }
+    expect(first.content).toContain('Căn A1-1205, tòa A1, tầng 12');
     expect(first.content).toContain('3,2 tỷ đồng');
     expect(first.content).toContain('68 m2');
     expect(first.content).toContain('Trạng thái: còn trống');
     assertNoForbiddenStrings(first.content);
+
+    // Dạng tách rời để full-text tìm được số căn; mã không có dấu ngăn thì không lặp lại
+    expect(first.content.endsWith('Trạng thái: còn trống. Mã căn: A1 1205.')).toBe(true);
+    expect(buildUnitChunk({ ...unitInput, code: 'A1.12-05' }).content).toContain(
+      'Mã căn: A1 12 05.',
+    );
+    expect(buildUnitChunk({ ...unitInput, code: 'A1205' }).content).not.toContain('Mã căn:');
+  });
+
+  it('không lặp nhãn khi dữ liệu gốc đã có sẵn "Tòa", "Chính sách"', () => {
+    const building = (name: string) =>
+      buildBuildingChunk({ id: 'b', name, total_floors: 35, description: null }, 'X').content;
+    expect(building('Tòa A1')).toBe('Tòa A1 của dự án X có 35 tầng.');
+    expect(building('A1')).toBe('Tòa A1 của dự án X có 35 tầng.');
+    expect(building('Tháp B')).toBe('Tháp B của dự án X có 35 tầng.');
+
+    const policy = (policy_type: string, title: string) =>
+      buildPolicyChunk({
+        id: 'p',
+        policy_type,
+        title,
+        content: 'Nội dung',
+        valid_from: null,
+        valid_to: null,
+      }).content;
+    expect(policy('booking', 'Chính sách đặt chỗ ưu tiên')).toBe(
+      'Chính sách đặt chỗ ưu tiên. Nội dung.',
+    );
+    expect(policy('loan', 'Chính sách vay ngân hàng')).toBe(
+      'Chính sách hỗ trợ vay vốn: vay ngân hàng. Nội dung.',
+    );
+    expect(policy('discount', 'Tháng 12')).toBe(
+      'Chính sách ưu đãi chiết khấu: Tháng 12. Nội dung.',
+    );
+  });
+
+  it.each([
+    ['đoạn cách dòng trống', '\n\n'],
+    ['mỗi dòng một mục', '\n'],
+    ['một dòng liền', ' '],
+  ])('tài liệu không có dấu chấm (%s) không vượt 800 token và không mất chữ', (_name, sep) => {
+    const items = Array.from({ length: 300 }, (_, i) => `Hạng mục ${i} vật liệu loại ${i}`);
+    const chunks = buildDocumentChunks({
+      id: 'd',
+      title: 'Bảng vật liệu',
+      doc_type: null,
+      version: '1',
+      extracted_text: items.join(sep),
+    });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((c) => c.tokenCount <= 800)).toBe(true);
+    const all = chunks.map((c) => c.content).join(' ');
+    // Một dòng liền thì phải cắt giữa các từ, nên chỉ kiểm tra không mất số nào
+    const words = new Set(all.split(' '));
+    for (let i = 0; i < 300; i += 1) expect(words.has(String(i))).toBe(true);
+    if (sep !== ' ') {
+      for (const item of items) expect(all).toContain(item);
+    }
+  });
+
+  it('formatVnDate đổi ngày lúc 0h giờ Việt Nam, không phải 0h UTC', () => {
+    expect(formatVnDate(new Date('2026-12-27T16:59:59Z'))).toBe('2026-12-27');
+    expect(formatVnDate(new Date('2026-12-27T17:00:00Z'))).toBe('2026-12-28');
   });
 
   it('không bao giờ in null/undefined/NaN/[object Object] ngay cả khi mọi trường tùy chọn đều null', () => {

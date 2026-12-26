@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import type { Clock, Db } from '@app/shared-types';
+import { formatVnDate } from '../local-date';
 
 const DEFAULT_PENDING_STALE_MS = 5 * 60 * 1_000;
 const DEFAULT_MAX_FAILED_RETRIES_PER_DAY = 3;
@@ -17,18 +18,12 @@ export interface EmbedSweepOptions {
   batchSize?: number | undefined;
 }
 
-function formatUtcDate(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 /**
  * Periodic sweep (every 5 minutes):
  * - Enqueues `embed.chunk` for active chunks stuck in `pending` longer than 5 minutes.
- * - Resets eligible `failed` chunks back to `pending` (max 3 retries per UTC day tracked in metadata)
+ * - Resets eligible `failed` chunks back to `pending` (max 3 retries per Vietnam day tracked in metadata)
  *   and enqueues `embed.chunk` in batches of 50.
+ * Chunks already covered by an open `embed.chunk` event are not enqueued again.
  */
 export async function sweepPendingAndFailedChunks(
   db: Db,
@@ -42,9 +37,12 @@ export async function sweepPendingAndFailedChunks(
 
   const now = clock.now();
   const cutoff = new Date(now.getTime() - pendingStaleMs);
-  const todayIso = formatUtcDate(now);
+  const todayIso = formatVnDate(now);
 
   return db.withTransaction(async (tx) => {
+    // One sweep at a time, so that concurrent workers see each other's events
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext('embed.sweep'))`);
+
     // 1. Requeue eligible failed chunks (fewer than 3 retries today)
     const failedRes = await tx.query<{ id: string; project_id: string }>(
       `UPDATE knowledge_chunks
@@ -75,12 +73,21 @@ export async function sweepPendingAndFailedChunks(
 
     // 2. Find stale pending chunks (older than 5 minutes)
     const staleRes = await tx.query<{ id: string; project_id: string }>(
-      `SELECT id, project_id
-       FROM knowledge_chunks
-       WHERE is_active = true
-         AND embedding_status = 'pending'
-         AND updated_at <= $1
-       ORDER BY updated_at ASC`,
+      `WITH open_ids AS (
+         SELECT DISTINCT jsonb_array_elements_text(payload->'chunk_ids') AS id
+         FROM outbox_events
+         WHERE event_type = 'embed.chunk'
+           AND status IN ('pending', 'processing', 'failed')
+           AND jsonb_typeof(payload->'chunk_ids') = 'array'
+       )
+       SELECT kc.id, kc.project_id
+       FROM knowledge_chunks kc
+       LEFT JOIN open_ids o ON o.id = kc.id::text
+       WHERE kc.is_active = true
+         AND kc.embedding_status = 'pending'
+         AND kc.updated_at <= $1
+         AND o.id IS NULL
+       ORDER BY kc.updated_at ASC`,
       [cutoff],
     );
 

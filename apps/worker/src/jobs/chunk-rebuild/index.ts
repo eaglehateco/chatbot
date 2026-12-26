@@ -4,6 +4,7 @@ export {
   type ChunkRebuildOptions,
   type ChunkRebuildStats,
 } from './chunk-rebuild.handler';
+export { sweepPolicyValidity } from './policy-validity-sweep.job';
 export {
   buildAmenityChunk,
   buildBuildingChunk,
@@ -24,7 +25,6 @@ export {
 } from './chunk-templates';
 export {
   DEFAULT_MAX_CHUNK_TOKENS,
-  DEFAULT_MIN_CHUNK_TOKENS,
   DEFAULT_OVERLAP_TOKENS,
   estimateVietnameseTokens,
   splitDocumentChunks,

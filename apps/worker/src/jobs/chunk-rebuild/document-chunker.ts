@@ -1,6 +1,5 @@
 const CHARS_PER_VI_TOKEN = 3.5;
 
-export const DEFAULT_MIN_CHUNK_TOKENS = 500;
 export const DEFAULT_MAX_CHUNK_TOKENS = 800;
 export const DEFAULT_OVERLAP_TOKENS = 80;
 
@@ -19,23 +18,59 @@ function normalizeWhitespace(text: string): string {
     .trim();
 }
 
-function splitParagraphIntoSentences(paragraph: string): string[] {
-  const cleaned = paragraph.replace(/\s+/g, ' ').trim();
-  if (cleaned.length === 0) return [];
-  // Split after sentence-ending punctuation followed by whitespace
-  const parts = cleaned.split(/(?<=[.!?…])\s+/u).map((s) => s.trim());
-  return parts.filter((s) => s.length > 0);
+/** Token budget of a piece including the space that joins it to the next one. */
+function tokensWhenJoined(text: string): number {
+  return Math.ceil((text.length + 1) / CHARS_PER_VI_TOKEN);
+}
+
+const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+function splitByWords(text: string, maxTokens: number): string[] {
+  const maxChars = Math.floor(maxTokens * CHARS_PER_VI_TOKEN) - 1;
+  const pieces: string[] = [];
+  let current = '';
+  for (const word of text.split(' ')) {
+    if (current && current.length + 1 + word.length > maxChars) {
+      pieces.push(current);
+      current = '';
+    }
+    current = current ? `${current} ${word}` : word;
+    while (current.length > maxChars) {
+      pieces.push(current.slice(0, maxChars));
+      current = current.slice(maxChars);
+    }
+  }
+  if (current) pieces.push(current);
+  return pieces;
+}
+
+/**
+ * Splits a paragraph into sentences. Only a "sentence" over the budget (tables, bullet lists
+ * without full stops) is split further: by line first, then between words as a last resort.
+ */
+function splitParagraph(paragraph: string, maxTokens: number): string[] {
+  const fits = (s: string): boolean => tokensWhenJoined(s) <= maxTokens;
+  return paragraph
+    .split(/(?<=[.!?…])\s+/u)
+    .flatMap((sentence) => {
+      const flat = collapse(sentence);
+      if (fits(flat)) return [flat];
+      return sentence
+        .split('\n')
+        .map(collapse)
+        .flatMap((line) => (fits(line) ? [line] : splitByWords(line, maxTokens)));
+    })
+    .filter((s) => s.length > 0);
 }
 
 export interface DocumentChunkOptions {
-  minTokens?: number | undefined;
   maxTokens?: number | undefined;
   overlapTokens?: number | undefined;
 }
 
 /**
  * Splits a long extracted document into deterministic 500-800 token chunks with 80-token overlap
- * along paragraph/sentence boundaries (never splitting mid-sentence when sentences fit the budget).
+ * along paragraph/sentence boundaries (a sentence is only cut when it alone exceeds the budget). `maxTokens` is a hard limit.
  */
 export function splitDocumentChunks(
   title: string,
@@ -57,22 +92,9 @@ export function splitDocumentChunks(
   const prefixTokens = estimateVietnameseTokens(prefix);
   const bodyMaxTokens = Math.max(100, maxTokens - prefixTokens);
 
-  const paragraphs = normalized
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0);
-
-  const units: string[] = [];
-  for (const para of paragraphs) {
-    if (estimateVietnameseTokens(para) <= bodyMaxTokens) {
-      units.push(para.replace(/\s+/g, ' ').trim());
-    } else {
-      const sentences = splitParagraphIntoSentences(para);
-      for (const s of sentences) {
-        units.push(s);
-      }
-    }
-  }
+  const units = normalized
+    .split(/\n\s*\n/)
+    .flatMap((paragraph) => splitParagraph(paragraph, bodyMaxTokens));
 
   if (units.length === 0) return [];
 
@@ -94,7 +116,7 @@ export function splitDocumentChunks(
     for (let i = prevUnits.length - 1; i >= 0; i -= 1) {
       const u = prevUnits[i];
       if (!u) continue;
-      const uTokens = estimateVietnameseTokens(u);
+      const uTokens = tokensWhenJoined(u);
       if (overlapUnits.length > 0 && tokens + uTokens > overlapTokens) {
         break;
       }
@@ -106,7 +128,7 @@ export function splitDocumentChunks(
   };
 
   for (const unit of units) {
-    const uTokens = estimateVietnameseTokens(unit);
+    const uTokens = tokensWhenJoined(unit);
 
     if (current.length > 0 && currentTokens + uTokens > bodyMaxTokens) {
       flushChunk();

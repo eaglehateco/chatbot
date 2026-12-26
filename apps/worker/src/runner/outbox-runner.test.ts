@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import pino from 'pino';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@app/shared-types';
 import { createTestDb, globalSetup, loadEnvLocal, type TestDbHandle } from '@app/test-infra';
 import {
   computeBackoffDelayMs,
@@ -218,5 +219,140 @@ describe.skipIf(skipInUnitOnlyCi)('OutboxRunner integration tests (Postgres SKIP
       [eventId],
     );
     expect(check.rows[0]?.status).toBe('done');
+  });
+
+  describe('vòng lặp nền và tắt êm', () => {
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const enqueue = async (type: string, count = 1): Promise<void> => {
+      await db.query(
+        `INSERT INTO outbox_events (event_type, aggregate_type, next_attempt_at)
+         SELECT $1, 'test', now() - interval '1 minute' FROM generate_series(1, $2::int)`,
+        [type, count],
+      );
+    };
+    const statuses = async (): Promise<string[]> =>
+      (await db.query<{ status: string }>(`SELECT status FROM outbox_events ORDER BY id`)).rows.map(
+        (r) => r.status,
+      );
+
+    it('việc chậm không chặn việc khác khi còn chỗ trống', async () => {
+      await db.query('DELETE FROM outbox_events');
+      let releaseSlow = (): void => undefined;
+      const slow = new Promise<void>((resolve) => {
+        releaseSlow = resolve;
+      });
+      let fastDone = false;
+      const runner = new OutboxRunner({ db, logger: silentLogger, pollIntervalMs: 20 });
+      runner.registerHandler('test.slow', () => slow);
+      runner.registerHandler('test.fast', async () => {
+        fastDone = true;
+      });
+      await enqueue('test.slow');
+      runner.start();
+      await vi.waitFor(async () => expect(await statuses()).toEqual(['processing']));
+
+      await enqueue('test.fast');
+      await vi.waitFor(async () => expect(await statuses()).toEqual(['processing', 'done']));
+      expect(fastDone).toBe(true);
+      releaseSlow();
+      await runner.stop();
+      expect(await statuses()).toEqual(['done', 'done']);
+    });
+
+    it('xử lý hàng tồn liên tục, không chờ pollIntervalMs giữa các lô', async () => {
+      await db.query('DELETE FROM outbox_events');
+      await enqueue('test.backlog', 40);
+      const runner = new OutboxRunner({ db, logger: silentLogger, pollIntervalMs: 60_000 });
+      runner.registerHandler('test.backlog', async () => undefined);
+      runner.start();
+      await vi.waitFor(
+        async () => expect((await statuses()).every((s) => s === 'done')).toBe(true),
+        { timeout: 5_000 },
+      );
+      await runner.stop();
+    });
+
+    it('stop() trả về đúng hạn dù handler bỏ qua tín hiệu hủy', async () => {
+      await db.query('DELETE FROM outbox_events');
+      let release = (): void => undefined;
+      const stuck = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let aborted = false;
+      const runner = new OutboxRunner({
+        db,
+        logger: silentLogger,
+        pollIntervalMs: 20,
+        shutdownTimeoutMs: 300,
+      });
+      runner.registerHandler('test.stuck', async (_ev, ctx) => {
+        ctx.signal.addEventListener('abort', () => {
+          aborted = true;
+        });
+        await stuck;
+      });
+      await enqueue('test.stuck');
+      runner.start();
+      await vi.waitFor(async () => expect(await statuses()).toEqual(['processing']));
+
+      const startedAt = Date.now();
+      await runner.stop();
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
+      expect(aborted).toBe(true);
+      release();
+      await vi.waitFor(async () => expect(await statuses()).toEqual(['done']));
+    });
+
+    it('stop() trong lúc đang lấy việc: trả sự kiện về hàng đợi, không chạy handler', async () => {
+      await db.query('DELETE FROM outbox_events');
+      await enqueue('test.claim');
+      let claimed = false;
+      const slowClaimDb: Db = {
+        withTransaction: (fn) => db.withTransaction(fn),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches Db contract
+        async query<T = any>(sql: string, params?: readonly unknown[]) {
+          const res = await db.query<T>(sql, params);
+          if (sql.includes('WITH claimed')) {
+            claimed = true;
+            await sleep(100);
+          }
+          return res;
+        },
+      };
+      let handled = false;
+      const runner = new OutboxRunner({ db: slowClaimDb, logger: silentLogger });
+      runner.registerHandler('test.claim', async () => {
+        handled = true;
+      });
+      runner.start();
+      await vi.waitFor(() => expect(claimed).toBe(true));
+      await runner.stop();
+      expect(await statuses()).toEqual(['pending']);
+      expect(handled).toBe(false);
+    });
+
+    it('việc chạy lâu hơn lockTimeout không bị runner khác lấy lại', async () => {
+      await db.query('DELETE FROM outbox_events');
+      await enqueue('test.long');
+      let runs = 0;
+      const make = (): OutboxRunner => {
+        const r = new OutboxRunner({
+          db,
+          logger: silentLogger,
+          pollIntervalMs: 20,
+          lockTimeoutMs: 400,
+        });
+        r.registerHandler('test.long', async () => {
+          runs += 1;
+          await sleep(1_200);
+        });
+        return r;
+      };
+      const runners = [make(), make()];
+      runners.forEach((r) => r.start());
+      await vi.waitFor(async () => expect(await statuses()).toEqual(['done']), { timeout: 4_000 });
+      await Promise.all(runners.map((r) => r.stop()));
+      expect(runs).toBe(1);
+    });
   });
 });

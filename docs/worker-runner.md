@@ -18,7 +18,9 @@ Tài liệu hướng dẫn vòng đời sự kiện trong bảng `outbox_events`
 - **Chống xử lý trùng:** `OutboxRunner` lấy việc bằng một câu lệnh nguyên tử `WITH claimed AS (SELECT ... FOR UPDATE SKIP LOCKED) UPDATE ... RETURNING *`. Nhiều bản worker chạy song song không bao giờ nhận cùng một sự kiện.
 - **Lịch backoff mặc định:** `10s -> 30s -> 2m -> 10m -> 30m -> 1h -> 2h -> 6h`, kèm jitter `±10%` tránh dồn tải.
 - **Bảo vệ PII:** mọi `last_error` đều qua `maskPii()` từ `@app/core-utils` và cắt tối đa `2.000` ký tự trước khi lưu.
-- **Tắt êm (`SIGTERM` / `SIGINT`):** ngừng poll việc mới và chờ việc đang chạy hoàn tất tối đa `25 giây` trước khi hủy `AbortSignal`.
+- **Tắt êm (`SIGTERM` / `SIGINT`):** ngừng poll việc mới và chờ việc đang chạy. Khoảng 2 giây trước hạn `25 giây`, runner hủy `AbortSignal`; `stop()` luôn trả về trong hạn. Sự kiện vừa lấy mà chưa chạy được trả về `pending`; handler bỏ qua tín hiệu hủy để lại sự kiện `processing`, được khôi phục sau 5 phút.
+- **Không chặn nhau:** việc chậm chỉ chiếm một chỗ trong `concurrency` (mặc định 4), các chỗ khác vẫn lấy việc mới. Khi còn hàng tồn, runner lấy tiếp ngay chứ không chờ `pollIntervalMs`. Sự kiện được lấy theo `id` tăng dần, không có mức ưu tiên giữa các loại.
+- **Việc chạy lâu:** runner gia hạn `locked_at` cho việc đang chạy, nên việc dài hơn 5 phút không bị worker khác lấy lại.
 
 ## 2. Cách đăng ký handler mới (T09 / T11)
 
@@ -46,7 +48,9 @@ runner.registerHandler('handoff.notify', createMyHandler(), {
 
 - `chunk.rebuild`: gom (debounce) các thay đổi cùng `project_id` trong 10 giây (tối đa chờ 60 giây), đối chiếu `content_hash`, chỉ tạo sự kiện `embed.chunk` cho chunk mới hoặc đổi nội dung, đặt `is_active=false` cho nguồn bị xóa/ẩn/chính sách hết hạn.
 - `embed.chunk`: gọi `EmbeddingProvider.embed` theo lô tối đa 50 chunk, kiểm tra vector đúng 768 chiều, ghi điều kiện `WHERE id=$1 AND content_hash=$2`, cách ly chunk lỗi vĩnh viễn (`embedding_status='failed'`) để không chặn 49 chunk còn lại.
-- Quét định kỳ 5 phút (`sweepPendingAndFailedChunks`): đẩy lại `pending` quá 5 phút và `failed` (tối đa 3 lần/ngày).
+- Lỗi embedding: chỉ lỗi do nội dung mới đánh dấu `failed`. Lỗi mạng, 429/5xx và lỗi không rõ được ném ra để runner thử lại. Nếu mọi chunk trong lô đều bị từ chối mà không rõ do nội dung (thường là sai API key), chunk vẫn giữ `pending`.
+- Quét khi khởi động và mỗi 5 phút (`sweepPendingAndFailedChunks`): đẩy lại `pending` quá 5 phút và `failed` (tối đa 3 lần/ngày), bỏ qua chunk đang có sự kiện chờ.
+- Quét khi khởi động và mỗi 5 phút (`sweepPolicyValidity`): tạo `chunk.rebuild` cho dự án có chính sách vừa bắt đầu hoặc vừa hết hạn, tính theo ngày Việt Nam.
 - Dọn dẹp (`pnpm worker:cleanup`): xóa `outbox_events` `done` > 30 ngày và `meta_webhook_events` > 90 ngày.
 
 ## 4. Xử lý sự kiện `dead` (vận hành)

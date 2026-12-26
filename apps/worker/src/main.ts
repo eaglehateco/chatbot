@@ -12,7 +12,7 @@ import {
   WorkerConfigValidationError,
   type WorkerConfig,
 } from './config/env';
-import { OutboxRunner, PgDb } from './runner';
+import { OutboxRunner, PgDb, sanitizeLastError } from './runner';
 import {
   createChunkRebuildHandler,
   createEmbedChunkHandler,
@@ -20,10 +20,13 @@ import {
   RedisEmbeddingCache,
   runCleanupJob,
   sweepPendingAndFailedChunks,
+  sweepPolicyValidity,
 } from './jobs';
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1_000;
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1_000;
+/** Closing Postgres/Redis/HTTP may wait on a stuck handler; never let that block process exit */
+const CLOSE_RESOURCES_TIMEOUT_MS = 3_000;
 
 async function bootstrap(): Promise<void> {
   loadDotEnvLocal();
@@ -53,6 +56,10 @@ async function bootstrap(): Promise<void> {
   });
 
   const pool = new Pool({ connectionString: config.DATABASE_URL_WORKER, max: 10 });
+  // An idle connection dropped by Postgres emits 'error' on the pool; unhandled, it kills the worker
+  pool.on('error', (err) => {
+    logger.warn({ error: sanitizeLastError(err) }, 'Idle Postgres connection lost');
+  });
   const db = new PgDb(pool);
 
   const redis = new Redis(config.REDIS_URL, {
@@ -82,14 +89,16 @@ async function bootstrap(): Promise<void> {
   );
   runner.start();
 
-  const sweepTimer = setInterval(() => {
+  const runPeriodicSweeps = (): void => {
     void sweepPendingAndFailedChunks(db, clock, logger).catch((err: unknown) => {
-      logger.error(
-        { error: err instanceof Error ? err.message : String(err) },
-        'Periodic embed sweep failed',
-      );
+      logger.error({ error: sanitizeLastError(err) }, 'Periodic embed sweep failed');
     });
-  }, SWEEP_INTERVAL_MS);
+    void sweepPolicyValidity(db, clock, logger).catch((err: unknown) => {
+      logger.error({ error: sanitizeLastError(err) }, 'Periodic policy validity sweep failed');
+    });
+  };
+  runPeriodicSweeps();
+  const sweepTimer = setInterval(runPeriodicSweeps, SWEEP_INTERVAL_MS);
   sweepTimer.unref();
 
   const cleanupTimer = setInterval(() => {
@@ -140,10 +149,13 @@ async function bootstrap(): Promise<void> {
     clearInterval(sweepTimer);
     clearInterval(cleanupTimer);
     await runner.stop();
-    await new Promise<void>((resolve) => {
+    const closeHealthServer = new Promise<void>((resolve) => {
       healthServer.close(() => resolve());
     });
-    await Promise.allSettled([pool.end(), redis.quit(), appContext.close()]);
+    await Promise.race([
+      Promise.allSettled([closeHealthServer, pool.end(), redis.quit(), appContext.close()]),
+      new Promise((resolve) => setTimeout(resolve, CLOSE_RESOURCES_TIMEOUT_MS)),
+    ]);
     process.exit(0);
   };
 

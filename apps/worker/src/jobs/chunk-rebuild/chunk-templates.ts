@@ -120,6 +120,24 @@ function ensureSentenceEnding(text: string): string {
   return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
+/** Drops a leading label the template already prints, so "Tòa A1" does not become "tòa Tòa A1". */
+function stripLabel(value: string, label: RegExp): string {
+  const stripped = value.replace(label, '').trim();
+  return stripped.length > 0 ? stripped : value;
+}
+
+const BUILDING_LABEL = /^(?:tòa|toà)\s+/iu;
+/** Names that already say what kind of building they are: "Tháp B", "Block C", "Phân khu 1". */
+const OTHER_BUILDING_KIND = /^(?:tháp|block|khu|phân khu)\s/iu;
+
+function formatBuildingName(name: string): string {
+  return OTHER_BUILDING_KIND.test(name) ? name : `tòa ${stripLabel(name, BUILDING_LABEL)}`;
+}
+
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('vi') + text.slice(1);
+}
+
 function finalizeContent(raw: string): string {
   return raw
     .normalize('NFC')
@@ -209,7 +227,7 @@ export function buildBuildingChunk(building: BuildingSourceRow, projectName: str
   const floors = toNum(building.total_floors);
   const description = cleanStr(building.description);
 
-  let intro = `Tòa ${bName} của dự án ${pName}`;
+  let intro = `${capitalizeFirst(formatBuildingName(bName))} của dự án ${pName}`;
   if (floors !== null) {
     intro += ` có ${floors} tầng`;
   }
@@ -244,7 +262,7 @@ export function buildUnitChunk(unit: UnitSourceRow): DesiredChunk {
   const priceNote = cleanStr(unit.price_note);
 
   const attrs: string[] = [`Căn ${code}`];
-  if (building) attrs.push(`tòa ${building}`);
+  if (building) attrs.push(formatBuildingName(building));
   if (floor !== null) attrs.push(`tầng ${floor}`);
   if (unitType) attrs.push(unitType);
   if (bedrooms !== null) attrs.push(`${bedrooms} phòng ngủ`);
@@ -253,18 +271,27 @@ export function buildUnitChunk(unit: UnitSourceRow): DesiredChunk {
   if (areaGross !== null && areaGross > 0) {
     attrs.push(`diện tích tim tường ${formatAreaM2(areaGross)}`);
   }
-  if (direction) attrs.push(`hướng ${direction}`);
-  if (balconyDirection) attrs.push(`ban công hướng ${balconyDirection}`);
-  if (view) attrs.push(`view ${view}`);
+  if (direction) attrs.push(`hướng ${stripLabel(direction, /^hướng\s+/iu)}`);
+  if (balconyDirection) {
+    attrs.push(`ban công hướng ${stripLabel(balconyDirection, /^(?:ban công\s+)?hướng\s+/iu)}`);
+  }
+  if (view) attrs.push(`view ${stripLabel(view, /^view\s+/iu)}`);
 
   const priceText =
     price !== null && Number.isSafeInteger(price) && price >= 0
       ? formatVndWords(price)
       : 'chưa công bố giá';
-  const priceSentence = priceNote ? `Giá ${priceText}; ${priceNote}.` : `Giá ${priceText}.`;
+  const priceSentence = priceNote
+    ? ensureSentenceEnding(`Giá ${priceText}; ${priceNote}`)
+    : `Giá ${priceText}.`;
   const statusText = UNIT_STATUS_VN[unit.status];
 
-  const content = `${attrs.join(', ')}. ${priceSentence} Trạng thái: ${statusText}.`;
+  // PostgreSQL full-text reads "A1-1102" as "a1" and the negative number "-1102", so a search for
+  // "1102" never matches. Repeating the code with spaces makes each part searchable.
+  const spacedCode = code.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const codeSentence = spacedCode !== '' && spacedCode !== code ? ` Mã căn: ${spacedCode}.` : '';
+
+  const content = `${attrs.join(', ')}. ${priceSentence} Trạng thái: ${statusText}.${codeSentence}`;
 
   const metadata: Record<string, unknown> = {
     status: unit.status,
@@ -332,7 +359,11 @@ export function buildPolicyChunk(policy: PolicySourceRow): DesiredChunk {
   const validFrom = formatDateVN(policy.valid_from);
   const validTo = formatDateVN(policy.valid_to);
 
-  const parts = [`Chính sách ${typeLabel}: ${title}.`, ensureSentenceEnding(contentBody)];
+  const shortTitle = stripLabel(title, /^chính sách\s+/iu);
+  const heading = shortTitle.toLocaleLowerCase('vi').startsWith(typeLabel)
+    ? `Chính sách ${shortTitle}`
+    : `Chính sách ${typeLabel}: ${shortTitle}`;
+  const parts = [ensureSentenceEnding(heading), ensureSentenceEnding(contentBody)];
   if (validFrom && validTo) {
     parts.push(`Hiệu lực từ ${validFrom} đến ${validTo}.`);
   } else if (validFrom) {
@@ -356,8 +387,9 @@ export function buildFaqChunk(faq: FaqSourceRow): DesiredChunk {
 }
 
 export function buildDocumentChunks(doc: DocumentSourceRow): DesiredChunk[] {
-  const text = cleanStr(doc.extracted_text);
-  if (!text) return [];
+  // Line breaks must survive until the text is split: they are the paragraph boundaries
+  const text = doc.extracted_text;
+  if (!text || !cleanStr(text)) return [];
 
   const title = cleanStr(doc.title) ?? 'Tài liệu dự án';
   const version = cleanStr(doc.version);

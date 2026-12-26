@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { SourceType, Tx } from '@app/shared-types';
 import type { HandlerContext, HandlerResult, OutboxEventRow, OutboxHandler } from '../../runner';
+import { formatVnDate } from '../local-date';
 import {
   buildAmenityChunk,
   buildBuildingChunk,
@@ -48,11 +49,10 @@ export interface ChunkRebuildOptions {
   onRebuildExecuted?: ((stats: ChunkRebuildStats) => void) | undefined;
 }
 
-function formatUtcDate(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** `_embed_retry` is written by the embed sweep, not derived from source data. */
+function withoutEmbedRetry(metadata: Record<string, unknown> | null): Record<string, unknown> {
+  const { _embed_retry: _ignored, ...rest } = metadata ?? {};
+  return rest;
 }
 
 interface ExistingChunkRow {
@@ -115,6 +115,7 @@ async function loadDesiredChunksForProject(
      FROM sales_policies
      WHERE project_id = $1::uuid
        AND is_active = true
+       AND (valid_from IS NULL OR valid_from <= $2::date)
        AND (valid_to IS NULL OR valid_to >= $2::date)
      ORDER BY policy_type ASC, title ASC`,
     [projectId, todayIso],
@@ -196,7 +197,7 @@ export async function reconcileProjectChunks(
 
     const titleChanged = (cur.title ?? '') !== chunk.title;
     const metaChanged =
-      stableJsonStringify(cur.metadata ?? {}) !== stableJsonStringify(chunk.metadata);
+      stableJsonStringify(withoutEmbedRetry(cur.metadata)) !== stableJsonStringify(chunk.metadata);
     const reactivateOnly = !cur.is_active;
 
     if (titleChanged || metaChanged || reactivateOnly) {
@@ -284,7 +285,9 @@ export async function reconcileProjectChunks(
     await tx.query(
       `UPDATE knowledge_chunks kc
        SET title = v.ti,
-           metadata = v.me,
+           metadata = v.me || jsonb_strip_nulls(
+             jsonb_build_object('_embed_retry', kc.metadata->'_embed_retry')
+           ),
            is_active = true
        FROM UNNEST($1::uuid[], $2::text[], $3::jsonb[]) AS v(id, ti, me)
        WHERE kc.id = v.id`,
@@ -346,7 +349,7 @@ export function createChunkRebuildHandler(options: ChunkRebuildOptions = {}): Ou
     const now = ctx.clock.now();
     const nowMs = now.getTime();
 
-    const todayIso = formatUtcDate(now);
+    const todayIso = formatVnDate(now);
     const outcome = await ctx.db.withTransaction(
       async (
         tx,
