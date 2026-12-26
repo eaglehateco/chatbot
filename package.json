@@ -23,6 +23,8 @@
     "db:migrate": "pnpm --filter @app/db migrate",
     "db:migrate:down": "pnpm --filter @app/db migrate:down",
     "seed": "pnpm --filter @app/db seed",
+    "import:xlsx": "tsx db/import/cli.ts",
+    "import:template": "tsx db/import/template-cli.ts",
     "prepare": "husky"
   },
   "lint-staged": {
