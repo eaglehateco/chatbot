@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeHeader, parseCsvContent } from './reader';
+import type ExcelJS from 'exceljs';
+import {
+  EMPTY_FORMULA_RESULT,
+  extractRawCellString,
+  normalizeHeader,
+  parseCsvContent,
+} from './reader';
 import {
   parseBooleanVN,
   parseDateCell,
@@ -44,6 +50,45 @@ describe('reader & parser helpers', () => {
     expect(parseMoneyCell('850 triệu')).toEqual({ ok: true, value: 850_000_000 });
     expect(parseMoneyCell('-100').ok).toBe(false);
     expect(parseMoneyCell('giá thỏa thuận').ok).toBe(false);
+    expect(parseMoneyCell('3 tỷ 200 triệu')).toEqual({ ok: true, value: 3_200_000_000 });
+    expect(parseMoneyCell('3,205 tỷ')).toEqual({ ok: true, value: 3_205_000_000 });
+    expect(parseMoneyCell('3,200,000,000 VND')).toEqual({ ok: true, value: 3_200_000_000 });
+    expect(parseMoneyCell('3,2 tỷ đồng/căn')).toEqual({ ok: true, value: 3_200_000_000 });
+  });
+
+  it.each(['60 triệu/m2', '3-3,5 tỷ', 'từ 3 tỷ', '3.205 tỷ', '3,2 tỷ (chưa VAT)', '3.200,000'])(
+    'parseMoneyCell từ chối thay vì đoán: "%s"',
+    (raw) => {
+      expect(parseMoneyCell(raw).ok).toBe(false);
+    },
+  );
+
+  it('parseMoneyCell chỉ nhận đơn giá /m2 ở cột price_per_m2', () => {
+    expect(parseMoneyCell('60 triệu/m2', { perM2: true })).toEqual({ ok: true, value: 60_000_000 });
+  });
+
+  it('parsePositiveDecimalCell: phần nghìn, giá trị mơ hồ, làm tròn 2 số lẻ và giới hạn', () => {
+    const land = { dotThousands: true };
+    expect(parsePositiveDecimalCell('25.000', false, land)).toEqual({ ok: true, value: 25_000 });
+    expect(parsePositiveDecimalCell('25.000 m2', false, land)).toEqual({ ok: true, value: 25_000 });
+    expect(parsePositiveDecimalCell('25.000,5', false, land)).toEqual({
+      ok: true,
+      value: 25_000.5,
+    });
+    expect(parsePositiveDecimalCell('1.200').ok).toBe(false);
+    expect(parsePositiveDecimalCell('25,000', false, land).ok).toBe(false);
+    expect(parsePositiveDecimalCell('66.6666')).toEqual({ ok: true, value: 66.67 });
+    expect(parsePositiveDecimalCell('12345678').ok).toBe(false);
+  });
+
+  it('extractRawCellString giữ lỗi công thức và phân biệt số thập phân với phần nghìn', () => {
+    const read = (value: unknown) => extractRawCellString({ value } as ExcelJS.Cell);
+    expect(read({ formula: 'A1', result: { error: '#REF!' } })).toBe('#REF!');
+    expect(read({ error: '#N/A' })).toBe('#N/A');
+    expect(read({ formula: 'A1' })).toBe(EMPTY_FORMULA_RESULT);
+    expect(read({ formula: 'A1', result: 0 })).toBe('0');
+    expect(read(68.125)).toBe('68.1250');
+    expect(parsePositiveDecimalCell(read(68.125))).toEqual({ ok: true, value: 68.13 });
   });
 
   it('parseDateCell hiểu dd/mm/yyyy, yyyy-mm-dd và số serial Excel, từ chối ngày sai lịch', () => {
@@ -51,6 +96,8 @@ describe('reader & parser helpers', () => {
     expect(parseDateCell('31/12/2027')).toEqual({ ok: true, value: '2027-12-31' });
     expect(parseDateCell('2027-12-31')).toEqual({ ok: true, value: '2027-12-31' });
     expect(parseDateCell('46752')).toEqual({ ok: true, value: '2027-12-31' });
+    expect(parseDateCell('2027').ok).toBe(false);
+    expect(parseDateCell('10000').ok).toBe(false);
     expect(parseDateCell('30/02/2026').ok).toBe(false);
     expect(parseDateCell('not-a-date').ok).toBe(false);
   });
@@ -124,6 +171,70 @@ describe('validateWorkbook: mỗi quy tắc ở mục 4.2 báo đúng sheet/dòn
         expect.objectContaining({ sheet: 'projects', row: 4, column: 'code' }),
       ]),
     );
+  });
+
+  it('báo lỗi trùng khóa ở amenities, sales_policies, faqs', () => {
+    const amenity = { project_code: 'p1', name: 'Gym' };
+    const policy = { project_code: 'p1', policy_type: 'loan', title: 'Vay', content: 'x' };
+    const faq = { project_code: 'p1', question: 'Q?', answer: 'A' };
+    const twice = (values: Record<string, string>) => [
+      { rowNumber: 2, values },
+      { rowNumber: 3, values },
+    ];
+    const res = validateWorkbook(
+      {
+        projects: [{ rowNumber: 2, values: { code: 'p1', name: 'P1' } }],
+        amenities: twice(amenity),
+        sales_policies: twice(policy),
+        faqs: twice(faq),
+      },
+      EMPTY_DB,
+    );
+    expect(res.errors.map((e) => [e.sheet, e.row, e.column])).toEqual([
+      ['amenities', 3, 'name'],
+      ['sales_policies', 3, 'title'],
+      ['faqs', 3, 'question'],
+    ]);
+  });
+
+  it('ô lỗi công thức báo đúng một lỗi; cảnh báo cột thiếu, cột lạ và giá thấp bất thường', () => {
+    const base = { project_code: 'p1', status: 'sold', gia: '' };
+    const res = validateWorkbook(
+      {
+        projects: [{ rowNumber: 2, values: { code: 'p1', name: 'P1' } }],
+        units: [
+          { rowNumber: 2, values: { ...base, code: 'A1', price: '#REF!' } },
+          { rowNumber: 3, values: { ...base, code: 'A2', price: EMPTY_FORMULA_RESULT } },
+          { rowNumber: 4, values: { ...base, code: 'A3', price: '3.200' } },
+        ],
+      },
+      EMPTY_DB,
+    );
+    expect(res.errors.map((e) => [e.row, e.column])).toEqual([
+      [2, 'price'],
+      [3, 'price'],
+    ]);
+    const unitWarnings = res.warnings.filter((w) => w.sheet === 'units');
+    expect(unitWarnings.some((w) => w.row === 1 && w.column === 'gia')).toBe(true);
+    expect(unitWarnings.some((w) => w.row === 1 && w.column.includes('view'))).toBe(true);
+    expect(unitWarnings.some((w) => w.row === 4 && w.column === 'price')).toBe(true);
+  });
+
+  it('--project vẫn báo lỗi dòng thiếu project_code, chỉ bỏ qua dòng của dự án khác', () => {
+    const res = validateWorkbook(
+      {
+        projects: [{ rowNumber: 2, values: { code: 'p1', name: 'P1' } }],
+        units: [
+          { rowNumber: 2, values: { project_code: '', code: 'A1', status: 'available' } },
+          { rowNumber: 3, values: { project_code: 'p2', code: 'A1', status: 'bad' } },
+        ],
+      },
+      EMPTY_DB,
+      { projectFilter: 'p1' },
+    );
+    expect(res.errors.map((e) => [e.sheet, e.row, e.column])).toEqual([
+      ['units', 2, 'project_code'],
+    ]);
   });
 
   it('báo lỗi buildings: trùng tên tòa trong cùng project & project_code không tồn tại', () => {

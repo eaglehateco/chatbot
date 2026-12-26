@@ -23,12 +23,27 @@ function formatDateUtc(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Stands for a formula cell with no saved result: either never calculated or evaluating to "".
+ * Reported as an error instead of being read as blank, which could wipe a price.
+ */
+export const EMPTY_FORMULA_RESULT = '#EMPTY_FORMULA!';
+
+/**
+ * A numeric cell is always a decimal, while text such as "25.000" may mean 25 thousand. Padding to
+ * 4 decimals ("68.125" -> "68.1250") keeps the two distinguishable for the validator.
+ */
+function numberToString(value: number): string {
+  const str = String(value);
+  return /^-?\d+\.\d{3}$/.test(str) ? `${str}0` : str;
+}
+
 function extractValueToString(value: ExcelJS.CellValue): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return normalizeCellString(value);
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return '';
-    return String(value);
+    return numberToString(value);
   }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (value instanceof Date) return formatDateUtc(value);
@@ -37,8 +52,13 @@ function extractValueToString(value: ExcelJS.CellValue): string {
     if ('richText' in value && Array.isArray(value.richText)) {
       return normalizeCellString(value.richText.map((part) => part.text).join(''));
     }
-    if ('result' in value) {
-      return extractValueToString((value as ExcelJS.CellFormulaValue).result ?? null);
+    // Excel error such as #REF! or #N/A: keep the text so the validator reports the exact cell
+    if ('error' in value) return String(value.error);
+    if ('formula' in value || 'sharedFormula' in value) {
+      const result = (value as ExcelJS.CellFormulaValue).result;
+      return result === undefined || result === null || result === ''
+        ? EMPTY_FORMULA_RESULT
+        : extractValueToString(result);
     }
     if ('text' in value && typeof value.text === 'string') {
       return normalizeCellString(value.text);
@@ -90,7 +110,8 @@ export async function readXlsxFile(filePath: string): Promise<WorkbookData> {
       for (const [colIdx, colName] of headers.entries()) {
         const str = extractRawCellString(row.getCell(colIdx));
         values[colName] = str;
-        if (str.length > 0) hasAnyValue = true;
+        // Formulas pre-filled below the last data row evaluate to "" and must not create rows
+        if (str.length > 0 && str !== EMPTY_FORMULA_RESULT) hasAnyValue = true;
       }
 
       if (hasAnyValue) {

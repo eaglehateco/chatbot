@@ -182,7 +182,7 @@ function addGuideSheet(workbook: ExcelJS.Workbook): void {
       'units',
       'price',
       'Không',
-      'Giá bán VND (>= 0), chấp nhận 3200000000, 3.200.000.000 hoặc 3,2 tỷ. Để TRỐNG nếu chưa công bố giá (KHÔNG điền 0).',
+      'Giá bán cả căn, VND (>= 0), chấp nhận 3200000000, 3.200.000.000 hoặc 3,2 tỷ; không nhập khoảng giá hay đơn giá/m2. Để TRỐNG nếu chưa công bố giá (KHÔNG điền 0).',
     ],
     [
       'units',

@@ -1,5 +1,7 @@
-import { extractAreasM2, extractMoneyVnd } from '@app/core-utils';
+import { extractMoneyVnd } from '@app/core-utils';
+import { EMPTY_FORMULA_RESULT } from './reader';
 import {
+  SHEET_COLUMNS,
   SHEET_NAMES,
   type PolicyType,
   type ProjectStatus,
@@ -32,75 +34,107 @@ function stripVietnamese(input: string): string {
     .trim();
 }
 
+const INVALID_MONEY_MESSAGE =
+  'Giá tiền không hợp lệ (ví dụ hợp lệ: 3200000000, 3.200.000.000, 3,2 tỷ; ghi chú khác đặt ở cột price_note)';
+
+/** One amount with a unit: "3,2 tỷ", "3.2 tỷ", "3,205 tỷ", "3 tỷ 200 triệu", "3 tỷ 2", "850tr". */
+const MONEY_WITH_UNIT_REGEX =
+  /^(?:\d+(?:,\d{1,3}|\.\d{1,2})?\s*(?:tỷ|tỉ|ty|triệu|trieu|tr)|\d+\s*(?:tỷ|tỉ|ty)\s*\d{1,3}\s*(?:triệu|trieu|tr)|\d+\s*(?:tỷ|tỉ|ty)\s+\d{1,2})$/;
+
+/**
+ * Parses a cell that must hold exactly one amount. Ranges, extra words and (unless `perM2` is set)
+ * prices per m2 are rejected rather than guessed.
+ */
 export function parseMoneyCell(
   raw: string,
+  options: { perM2?: boolean } = {},
 ): { ok: true; value: number | null } | { ok: false; message: string } {
   const s = raw
     .normalize('NFC')
     .replace(/[\u00A0\u202F]/g, ' ')
-    .trim();
+    .trim()
+    .toLowerCase();
   if (s.length === 0) return { ok: true, value: null };
   if (s.startsWith('-')) {
     return { ok: false, message: 'Giá tiền không được âm' };
   }
 
-  // Pure digits: "0", "3200000000"
-  if (/^\d+$/.test(s)) {
-    const val = Number.parseInt(s, 10);
-    if (!Number.isSafeInteger(val) || val < 0) {
+  const perM2Suffix = /\s*\/\s*(?:m2|m²)$/;
+  if (perM2Suffix.test(s) && !options.perM2) {
+    return {
+      ok: false,
+      message: 'Đây là đơn giá theo m2: hãy nhập vào cột price_per_m2, cột price là giá cả căn',
+    };
+  }
+  const amount = s
+    .replace(perM2Suffix, '')
+    .replace(/\s*\/\s*căn$/, '')
+    .replace(/\s*(?:đồng|dong|vnđ|vnd|đ|₫)$/, '');
+
+  // "3200000000", or thousands grouped by one consistent separator: "3.200.000.000", "3 200 000 000"
+  if (/^\d+$/.test(amount) || /^\d{1,3}([\s.,])\d{3}(?:\1\d{3})*$/.test(amount)) {
+    const val = Number.parseInt(amount.replace(/[\s.,]/g, ''), 10);
+    if (!Number.isSafeInteger(val)) {
       return { ok: false, message: 'Giá tiền vượt quá giới hạn số nguyên hợp lệ' };
     }
     return { ok: true, value: val };
   }
 
-  // Dot, space, or comma thousand-grouped integer: "3.200.000.000", "3 200 000 000", "3,200,000,000"
-  if (/^\d{1,3}(?:[\s.,]\d{3})+$/.test(s)) {
-    const val = Number.parseInt(s.replace(/[\s.,]/g, ''), 10);
-    if (!Number.isSafeInteger(val) || val < 0) {
-      return { ok: false, message: 'Giá tiền vượt quá giới hạn số nguyên hợp lệ' };
+  if (MONEY_WITH_UNIT_REGEX.test(amount)) {
+    const extracted = extractMoneyVnd(amount);
+    if (extracted.length === 1 && extracted[0] !== undefined) {
+      return { ok: true, value: extracted[0] };
     }
-    return { ok: true, value: val };
   }
 
-  // Fallback to T02 extractMoneyVnd: "3,2 tỷ", "3.2 tỷ", "3 tỷ 200 triệu", "850 triệu", "3.200.000.000đ"
-  const extracted = extractMoneyVnd(s);
-  if (extracted.length === 1 && extracted[0] !== undefined) {
-    return { ok: true, value: extracted[0] };
-  }
-
-  return {
-    ok: false,
-    message: 'Giá tiền không hợp lệ (ví dụ hợp lệ: 3200000000, 3.200.000.000, 3,2 tỷ)',
-  };
+  return { ok: false, message: INVALID_MONEY_MESSAGE };
 }
 
+/**
+ * Parses a decimal and rounds it to the 2 decimals stored in the DB, so re-importing the same file
+ * compares equal. "1.200" is ambiguous (1200 or 1,2): it is read as thousands only when
+ * `dotThousands` is set (project land area) and rejected otherwise.
+ */
 export function parsePositiveDecimalCell(
   raw: string,
   allowZero: boolean = false,
+  options: { max?: number; dotThousands?: boolean } = {},
 ): { ok: true; value: number | null } | { ok: false; message: string } {
+  const max = options.max ?? 999_999.99;
   const s = raw
     .normalize('NFC')
     .replace(/[\u00A0\u202F]/g, ' ')
-    .trim();
-  if (s.length === 0) return { ok: true, value: null };
+    .trim()
+    .toLowerCase()
+    .replace(/\s*(?:m2|m²|mét vuông|met vuong)$/, '');
+  if (raw.trim().length === 0) return { ok: true, value: null };
 
-  // Plain decimal (comma or dot): "68", "68,5", "68.25"
-  if (/^-?\d+(?:[.,]\d+)?$/.test(s)) {
-    const num = Number.parseFloat(s.replace(',', '.'));
-    if (!Number.isFinite(num)) return { ok: false, message: 'Giá trị số không hợp lệ' };
-    if (allowZero ? num < 0 : num <= 0) {
-      return { ok: false, message: allowZero ? 'Giá trị phải >= 0' : 'Giá trị phải > 0' };
-    }
-    return { ok: true, value: num };
+  const isDotGrouped = /^\d{1,3}(?:\.\d{3})+$/.test(s);
+  const isAmbiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(s) && !(isDotGrouped && options.dotThousands);
+  if (isAmbiguous) {
+    return {
+      ok: false,
+      message: `"${s}" không rõ là phần nghìn hay phần thập phân: hãy ghi liền (1200) hoặc tối đa 2 số lẻ (68,13)`,
+    };
   }
 
-  // Try T02 extractAreasM2 when unit suffix is attached ("68,5 m2", "68 m²", "68 mét vuông")
-  const areas = extractAreasM2(s);
-  if (areas.length === 1 && areas[0] !== undefined) {
-    return { ok: true, value: areas[0] };
+  let normalized: string;
+  if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s) || (isDotGrouped && options.dotThousands)) {
+    normalized = s.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d+(?:[.,]\d+)?$/.test(s)) {
+    normalized = s.replace(',', '.');
+  } else {
+    return { ok: false, message: 'Giá trị số thập phân không hợp lệ' };
   }
 
-  return { ok: false, message: 'Giá trị số thập phân không hợp lệ' };
+  const num = Math.round(Number.parseFloat(normalized) * 100) / 100;
+  if (allowZero ? num < 0 : num <= 0) {
+    return { ok: false, message: allowZero ? 'Giá trị phải >= 0' : 'Giá trị phải > 0' };
+  }
+  if (num > max) {
+    return { ok: false, message: `Giá trị vượt quá mức tối đa cho phép (${max})` };
+  }
+  return { ok: true, value: num };
 }
 
 export function parseIntRangeCell(
@@ -168,10 +202,15 @@ export function parseDateCell(
     };
   }
 
-  // Excel serial date number (e.g. 46387 -> 2026-12-31)
-  if (/^\d{4,6}(?:\.\d+)?$/.test(s)) {
+  if (/^\d{4}$/.test(s)) {
+    return { ok: false, message: `Chỉ có năm "${s}": hãy nhập đủ ngày, ví dụ 31/12/${s}` };
+  }
+
+  // Excel serial date number (e.g. 46387 -> 2026-12-31), limited to 1950..2199 so that ordinary
+  // numbers are not mistaken for dates
+  if (/^\d{5,6}(?:\.\d+)?$/.test(s)) {
     const serial = Math.floor(Number.parseFloat(s));
-    if (serial >= 1 && serial <= 2_958_465) {
+    if (serial >= 18_264 && serial <= 109_574) {
       const excelEpochMs = Date.UTC(1899, 11, 30);
       const dt = new Date(excelEpochMs + serial * 86_400_000);
       const y = dt.getUTCFullYear();
@@ -216,6 +255,23 @@ function getField(values: Record<string, string>, ...aliases: string[]): string 
   return '';
 }
 
+const EXCEL_ERROR_REGEX = /^#(?:REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NULL!|NUM!|SPILL!|CALC!)$/i;
+
+/** Sale prices below this are almost always a missing unit ("3200" meaning 3.200 triệu). */
+const SUSPICIOUS_PRICE_BELOW = 100_000_000;
+const MAX_PRICE_PER_M2 = 99_999_999_999_999; // numeric(14,0)
+const MAX_PROJECT_AREA_M2 = 999_999_999_999.99; // numeric(14,2)
+const MAX_DISTANCE_KM = 9_999.99; // numeric(6,2)
+
+function getProjectCode(sheet: SheetName, values: Record<string, string>): string {
+  return getField(values, sheet === 'projects' ? 'code' : 'project_code');
+}
+
+/** Rows with a blank project code are kept so they are reported instead of silently skipped. */
+function isOtherProject(code: string, projectFilter: string | undefined): boolean {
+  return projectFilter !== undefined && code.length > 0 && code !== projectFilter;
+}
+
 function formatTodayIso(today: Date): string {
   const y = today.getUTCFullYear();
   const m = String(today.getUTCMonth() + 1).padStart(2, '0');
@@ -240,8 +296,65 @@ export function validateWorkbook(
     }
   }
 
+  const presentColumns = {} as Record<SheetName, Set<string>>;
+  for (const sheet of SHEET_NAMES) {
+    const columns = new Set<string>();
+    for (const raw of workbook[sheet] ?? []) {
+      for (const column of Object.keys(raw.values)) columns.add(column);
+    }
+    presentColumns[sheet] = columns;
+    if (columns.size === 0) continue;
+
+    const missing = SHEET_COLUMNS[sheet].filter((column) => !columns.has(column));
+    if (missing.length > 0) {
+      warnings.push({
+        sheet,
+        row: 1,
+        column: missing.join(', '),
+        value: '',
+        message:
+          'File không có các cột này: bản ghi đã có giữ nguyên giá trị cũ, bản ghi mới để trống',
+      });
+    }
+    const unknown = [...columns].filter((column) => !SHEET_COLUMNS[sheet].includes(column));
+    if (unknown.length > 0) {
+      warnings.push({
+        sheet,
+        row: 1,
+        column: unknown.join(', '),
+        value: '',
+        message: 'Tên cột không nhận ra nên bị bỏ qua (kiểm tra lỗi gõ ở dòng tiêu đề)',
+      });
+    }
+  }
+
+  // Excel error cells. Other errors on the same cell are dropped at the end as they only repeat it.
+  const brokenCells = new Set<string>();
+  const cellErrors: ValidationIssue[] = [];
+  for (const sheet of SHEET_NAMES) {
+    for (const raw of workbook[sheet] ?? []) {
+      if (isOtherProject(getProjectCode(sheet, raw.values), projectFilter)) continue;
+      for (const column of SHEET_COLUMNS[sheet]) {
+        const value = raw.values[column] ?? '';
+        const isEmptyFormula = value === EMPTY_FORMULA_RESULT;
+        if (!isEmptyFormula && !EXCEL_ERROR_REGEX.test(value)) continue;
+        brokenCells.add(`${sheet}:${raw.rowNumber}:${column}`);
+        cellErrors.push({
+          sheet,
+          row: raw.rowNumber,
+          column,
+          value: isEmptyFormula ? '' : value,
+          message: isEmptyFormula
+            ? 'Công thức chưa có kết quả hoặc trả về rỗng: hãy dán giá trị (Paste Values) hoặc xóa hẳn ô'
+            : `Ô bị lỗi công thức Excel (${value}): hãy sửa công thức hoặc nhập giá trị`,
+        });
+      }
+    }
+  }
+
   const data: ValidatedData = {
     presentSheets,
+    presentColumns,
     projects: [],
     buildings: [],
     units: [],
@@ -268,7 +381,7 @@ export function validateWorkbook(
   // 1. Validate projects
   for (const raw of workbook.projects ?? []) {
     const code = getField(raw.values, 'code');
-    if (projectFilter && code !== projectFilter) continue;
+    if (isOtherProject(code, projectFilter)) continue;
 
     if (code.length === 0) {
       errors.push({
@@ -321,7 +434,10 @@ export function validateWorkbook(
       });
     }
 
-    const totalAreaRes = parsePositiveDecimalCell(getField(raw.values, 'total_area_m2'));
+    const totalAreaRes = parsePositiveDecimalCell(getField(raw.values, 'total_area_m2'), false, {
+      max: MAX_PROJECT_AREA_M2,
+      dotThousands: true,
+    });
     if (!totalAreaRes.ok) {
       errors.push({
         sheet: 'projects',
@@ -424,7 +540,7 @@ export function validateWorkbook(
   // 2. Validate buildings
   for (const raw of workbook.buildings ?? []) {
     const projectCode = getField(raw.values, 'project_code');
-    if (projectFilter && projectCode !== projectFilter) continue;
+    if (isOtherProject(projectCode, projectFilter)) continue;
 
     if (projectCode.length === 0) {
       errors.push({
@@ -514,7 +630,7 @@ export function validateWorkbook(
   const seenUnitsByProject = new Map<string, Set<string>>();
   for (const raw of workbook.units ?? []) {
     const projectCode = getField(raw.values, 'project_code');
-    if (projectFilter && projectCode !== projectFilter) continue;
+    if (isOtherProject(projectCode, projectFilter)) continue;
 
     if (projectCode.length === 0) {
       errors.push({
@@ -673,7 +789,7 @@ export function validateWorkbook(
       });
     }
 
-    const pricePerM2Res = parseMoneyCell(getField(raw.values, 'price_per_m2'));
+    const pricePerM2Res = parseMoneyCell(getField(raw.values, 'price_per_m2'), { perM2: true });
     if (!pricePerM2Res.ok) {
       errors.push({
         sheet: 'units',
@@ -686,8 +802,31 @@ export function validateWorkbook(
 
     const price = priceRes.ok ? priceRes.value : null;
     const pricePerM2 = pricePerM2Res.ok ? pricePerM2Res.value : null;
+    if (pricePerM2 !== null && pricePerM2 > MAX_PRICE_PER_M2) {
+      errors.push({
+        sheet: 'units',
+        row: raw.rowNumber,
+        column: 'price_per_m2',
+        value: getField(raw.values, 'price_per_m2'),
+        message: 'Đơn giá/m2 vượt quá giới hạn cho phép',
+      });
+    }
+    if (price !== null && price < SUSPICIOUS_PRICE_BELOW) {
+      warnings.push({
+        sheet: 'units',
+        row: raw.rowNumber,
+        column: 'price',
+        value: getField(raw.values, 'price'),
+        message: `Căn "${code}" có giá thấp bất thường (dưới 100 triệu đồng): kiểm tra lại đơn vị`,
+      });
+    }
 
-    if (price !== null && (areaNet !== null || areaGross !== null) && pricePerM2 === null) {
+    if (
+      presentColumns.units.has('price_per_m2') &&
+      price !== null &&
+      (areaNet !== null || areaGross !== null) &&
+      pricePerM2 === null
+    ) {
       warnings.push({
         sheet: 'units',
         row: raw.rowNumber,
@@ -697,7 +836,7 @@ export function validateWorkbook(
       });
     }
 
-    if (statusRaw === 'available' && price === null) {
+    if (presentColumns.units.has('price') && statusRaw === 'available' && price === null) {
       warnings.push({
         sheet: 'units',
         row: raw.rowNumber,
@@ -730,9 +869,10 @@ export function validateWorkbook(
   }
 
   // 4. Validate amenities
+  const seenAmenities = new Set<string>();
   for (const raw of workbook.amenities ?? []) {
     const projectCode = getField(raw.values, 'project_code');
-    if (projectFilter && projectCode !== projectFilter) continue;
+    if (isOtherProject(projectCode, projectFilter)) continue;
 
     if (projectCode.length === 0) {
       errors.push({
@@ -761,6 +901,18 @@ export function validateWorkbook(
         value: '',
         message: 'Thiếu tên tiện ích (name)',
       });
+    } else {
+      const key = `${projectCode}::${name}`;
+      if (seenAmenities.has(key)) {
+        errors.push({
+          sheet: 'amenities',
+          row: raw.rowNumber,
+          column: 'name',
+          value: name,
+          message: `Trùng tiện ích "${name}" trong dự án "${projectCode}"`,
+        });
+      }
+      seenAmenities.add(key);
     }
 
     const isInternalRes = parseBooleanVN(getField(raw.values, 'is_internal'), true);
@@ -774,7 +926,9 @@ export function validateWorkbook(
       });
     }
 
-    const distRes = parsePositiveDecimalCell(getField(raw.values, 'distance_km'), true);
+    const distRes = parsePositiveDecimalCell(getField(raw.values, 'distance_km'), true, {
+      max: MAX_DISTANCE_KM,
+    });
     if (!distRes.ok) {
       errors.push({
         sheet: 'amenities',
@@ -820,9 +974,10 @@ export function validateWorkbook(
   }
 
   // 5. Validate sales_policies
+  const seenPolicies = new Set<string>();
   for (const raw of workbook.sales_policies ?? []) {
     const projectCode = getField(raw.values, 'project_code');
-    if (projectFilter && projectCode !== projectFilter) continue;
+    if (isOtherProject(projectCode, projectFilter)) continue;
 
     if (projectCode.length === 0) {
       errors.push({
@@ -862,6 +1017,18 @@ export function validateWorkbook(
         value: '',
         message: 'Thiếu tiêu đề chính sách (title)',
       });
+    } else {
+      const key = `${projectCode}::${policyTypeRaw}::${title}`;
+      if (seenPolicies.has(key)) {
+        errors.push({
+          sheet: 'sales_policies',
+          row: raw.rowNumber,
+          column: 'title',
+          value: title,
+          message: `Trùng chính sách "${title}" (cùng loại) trong dự án "${projectCode}"`,
+        });
+      }
+      seenPolicies.add(key);
     }
 
     const content = getField(raw.values, 'content');
@@ -932,10 +1099,11 @@ export function validateWorkbook(
   }
 
   // 6. Validate faqs
+  const seenExactFaqs = new Set<string>();
   const seenFaqByProject = new Map<string, Set<string>>();
   for (const raw of workbook.faqs ?? []) {
     const projectCode = getField(raw.values, 'project_code');
-    if (projectFilter && projectCode !== projectFilter) continue;
+    if (isOtherProject(projectCode, projectFilter)) continue;
 
     if (projectCode.length === 0) {
       errors.push({
@@ -984,7 +1152,16 @@ export function validateWorkbook(
         seen = new Set<string>();
         seenFaqByProject.set(projectCode, seen);
       }
-      if (seen.has(normalizedQ)) {
+      const exactKey = `${projectCode}::${question}`;
+      if (seenExactFaqs.has(exactKey)) {
+        errors.push({
+          sheet: 'faqs',
+          row: raw.rowNumber,
+          column: 'question',
+          value: question,
+          message: `Trùng câu hỏi trong dự án "${projectCode}": mỗi câu hỏi chỉ được có một dòng`,
+        });
+      } else if (seen.has(normalizedQ)) {
         warnings.push({
           sheet: 'faqs',
           row: raw.rowNumber,
@@ -995,6 +1172,7 @@ export function validateWorkbook(
       } else {
         seen.add(normalizedQ);
       }
+      seenExactFaqs.add(exactKey);
     }
 
     data.faqs.push({
@@ -1005,9 +1183,13 @@ export function validateWorkbook(
     });
   }
 
+  const allErrors = [
+    ...cellErrors,
+    ...errors.filter((e) => !brokenCells.has(`${e.sheet}:${e.row}:${e.column}`)),
+  ];
   return {
-    valid: errors.length === 0,
-    errors,
+    valid: allErrors.length === 0,
+    errors: allErrors,
     warnings,
     data,
   };

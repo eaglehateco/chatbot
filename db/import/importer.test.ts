@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,11 +13,6 @@ import { generateSampleSeedWorkbook, generateTemplateWorkbook } from './template
 
 loadEnvLocal();
 const skipInUnitOnlyCi = process.env['CI'] === 'true' && !process.env['LOCAL_PG_SUPERUSER_URL'];
-
-function createIsolatedImportTestDb(): Promise<TestDbHandle> {
-  const rand = crypto.randomBytes(4).toString('hex');
-  return createTestDb({ dbName: `chatbox_t03_${process.pid}_${rand}` });
-}
 
 async function writeSampleXlsx(
   filePath: string,
@@ -147,7 +141,7 @@ describe.skipIf(skipInUnitOnlyCi)('Excel/CSV importer integration tests (@app/te
 
   beforeAll(async () => {
     await globalSetup();
-    db = await createIsolatedImportTestDb();
+    db = await createTestDb();
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chatbox-import-test-'));
   }, 30_000);
 
@@ -237,7 +231,7 @@ describe.skipIf(skipInUnitOnlyCi)('Excel/CSV importer integration tests (@app/te
   });
 
   it('lỗi ở dòng 50 của sheet units -> rollback toàn bộ, không ghi bản ghi nào vào DB', async () => {
-    const isolatedDb = await createIsolatedImportTestDb();
+    const isolatedDb = await createTestDb();
     try {
       const file = path.join(tmpDir, 'error-row-50.xlsx');
       const extraUnits: Record<string, unknown>[] = [];
@@ -273,17 +267,22 @@ describe.skipIf(skipInUnitOnlyCi)('Excel/CSV importer integration tests (@app/te
   it('--prune ẩn faqs & sales_policies thiếu trong file, KHÔNG bao giờ xóa/đổi trạng thái units (chỉ liệt kê)', async () => {
     const csvDir = path.join(tmpDir, 'csv-prune');
     fs.mkdirSync(csvDir, { recursive: true });
-    // Only keep A1-1001 in units (omit A1-1002..1004); empty faqs & sales_policies
+    // Only keep A1-1001 in units (omit A1-1002..1004); the old faq & policy are replaced
     fs.writeFileSync(
       path.join(csvDir, 'units.csv'),
       'project_code*,building_name,code*,floor,bedrooms,area_net_m2,price,status*\n' +
         'sunrise-test,Tòa A1,A1-1001,10,2,68.5,3350000000,reserved\n',
       'utf8',
     );
-    fs.writeFileSync(path.join(csvDir, 'faqs.csv'), 'project_code*,question*,answer*\n', 'utf8');
+    fs.writeFileSync(
+      path.join(csvDir, 'faqs.csv'),
+      'project_code*,question*,answer*\nsunrise-test,Câu hỏi mới?,Trả lời mới.\n',
+      'utf8',
+    );
     fs.writeFileSync(
       path.join(csvDir, 'sales_policies.csv'),
-      'project_code*,policy_type*,title*,content*,valid_from,valid_to\n',
+      'project_code*,policy_type*,title*,content*,valid_from,valid_to\n' +
+        'sunrise-test,loan,Vay mới,Nội dung mới,,\n',
       'utf8',
     );
     fs.writeFileSync(path.join(csvDir, 'amenities.csv'), 'project_code*,name*\n', 'utf8');
@@ -320,8 +319,62 @@ describe.skipIf(skipInUnitOnlyCi)('Excel/CSV importer integration tests (@app/te
     expect(remaining.rows.every((r) => r.status === 'available')).toBe(true);
   });
 
+  it('file thiếu cột giữ nguyên giá/view trong DB; diện tích nhiều số lẻ nhập lại không sinh thay đổi', async () => {
+    const isolatedDb = await createTestDb();
+    try {
+      const projects = [{ rowNumber: 2, values: { code: 'p1', name: 'P1', status: 'upcoming' } }];
+      const unit = { project_code: 'p1', code: 'A1', status: 'sold', area_net_m2: '66.6666' };
+      const full = {
+        projects,
+        units: [{ rowNumber: 2, values: { ...unit, price: '3,2 tỷ', view: 'Sông' } }],
+      };
+      await importWorkbook(isolatedDb.pool, full, { sourceLabel: 'full' });
+      await isolatedDb.pool.query('DELETE FROM outbox_events');
+
+      const again = await importWorkbook(isolatedDb.pool, full, { sourceLabel: 'full' });
+      expect(again.stats.units).toMatchObject({ updated: 0, unchanged: 1 });
+
+      const partial = {
+        projects: [{ rowNumber: 2, values: { code: 'p1', name: 'P1' } }],
+        units: [{ rowNumber: 2, values: unit }],
+      };
+      const res = await importWorkbook(isolatedDb.pool, partial, { sourceLabel: 'partial' });
+      expect(res.stats.projects).toMatchObject({ updated: 0, unchanged: 1 });
+      expect(res.stats.units).toMatchObject({ updated: 0, unchanged: 1 });
+      expect(res.warnings.some((w) => w.row === 1 && w.column.includes('price'))).toBe(true);
+
+      const rows = await isolatedDb.pool.query('SELECT price, view, area_net_m2 FROM units');
+      expect(rows.rows).toEqual([{ price: '3200000000', view: 'Sông', area_net_m2: '66.67' }]);
+      const outbox = await isolatedDb.pool.query('SELECT 1 FROM outbox_events');
+      expect(outbox.rows).toHaveLength(0);
+    } finally {
+      await isolatedDb.drop();
+    }
+  });
+
+  it('--prune với sheet chỉ có tiêu đề không ẩn dữ liệu cũ mà cảnh báo', async () => {
+    const isolatedDb = await createTestDb();
+    try {
+      const projects = [{ rowNumber: 2, values: { code: 'p1', name: 'P1' } }];
+      const faqs = [{ rowNumber: 2, values: { project_code: 'p1', question: 'Q?', answer: 'A' } }];
+      await importWorkbook(isolatedDb.pool, { projects, faqs }, { sourceLabel: 'seed' });
+
+      const res = await importWorkbook(
+        isolatedDb.pool,
+        { projects, faqs: [] },
+        { sourceLabel: 'empty', prune: true },
+      );
+      expect(res.stats.faqs.pruned).toBe(0);
+      expect(res.warnings.some((w) => w.sheet === 'faqs' && w.value === 'p1')).toBe(true);
+      const active = await isolatedDb.pool.query('SELECT 1 FROM faqs WHERE is_active');
+      expect(active.rows).toHaveLength(1);
+    } finally {
+      await isolatedDb.drop();
+    }
+  });
+
   it('template generator & du-an-mau.xlsx (khớp seed T01) nạp sạch qua CLI với đúng mã thoát 0/1/2 và xuất --report', async () => {
-    const isolatedDb = await createIsolatedImportTestDb();
+    const isolatedDb = await createTestDb();
     try {
       const tplPath = path.join(tmpDir, 'template.xlsx');
       await generateTemplateWorkbook(tplPath);
@@ -362,7 +415,7 @@ describe.skipIf(skipInUnitOnlyCi)('Excel/CSV importer integration tests (@app/te
   }, 20_000);
 
   it('hiệu năng: nạp 5.000 căn hộ < 30 giây', async () => {
-    const perfDb = await createIsolatedImportTestDb();
+    const perfDb = await createTestDb();
     try {
       const wb = {
         projects: [

@@ -5,6 +5,7 @@ import {
   type ImportReport,
   type MissingDbRecord,
   type PriceChange,
+  type ProjectStatus,
   type SheetName,
   type SheetStats,
   type StatusChange,
@@ -49,6 +50,22 @@ function sameHighlights(a: unknown, b: string[]): boolean {
     if (arrA[i] !== b[i]) return false;
   }
   return true;
+}
+
+/**
+ * Returns `next` with every field whose column is absent from the file replaced by the DB value,
+ * so a file without e.g. a `price` column can never erase prices.
+ */
+function keepAbsentColumns<T extends object>(
+  next: T,
+  current: { [K in keyof T]?: T[K] },
+  columns: ReadonlySet<string>,
+): T {
+  const merged = { ...next };
+  for (const key of Object.keys(current) as (keyof T & string)[]) {
+    if (!columns.has(key)) merged[key] = current[key] as T[typeof key];
+  }
+  return merged;
 }
 
 async function loadExistingContext(client: PoolClient): Promise<{
@@ -136,7 +153,8 @@ export async function importWorkbook(
       };
     }
 
-    const { data } = validation;
+    const { data, warnings } = validation;
+    const { presentColumns } = data;
     const touchedProjectCodes = new Set<string>();
     const changedProjectIds = new Set<string>();
 
@@ -177,9 +195,29 @@ export async function importWorkbook(
       );
       const existingMap = new Map(existingPrj.rows.map((r) => [r.code, r]));
 
-      for (const p of data.projects) {
-        touchedProjectCodes.add(p.code);
-        const cur = existingMap.get(p.code);
+      for (const fileRow of data.projects) {
+        touchedProjectCodes.add(fileRow.code);
+        const cur = existingMap.get(fileRow.code);
+        const p = cur
+          ? keepAbsentColumns(
+              fileRow,
+              {
+                developer: cur.developer,
+                project_type: cur.project_type,
+                address: cur.address,
+                district: cur.district,
+                city: cur.city,
+                total_area_m2: toNumOrNull(cur.total_area_m2),
+                total_units: cur.total_units,
+                handover_date: cur.handover_date,
+                legal_status: cur.legal_status,
+                description: cur.description,
+                highlights: Array.isArray(cur.highlights) ? cur.highlights.map(String) : [],
+                status: cur.status as ProjectStatus,
+              },
+              presentColumns.projects,
+            )
+          : fileRow;
         if (!cur) {
           const ins = await client.query<{ id: string }>(
             `INSERT INTO projects (
@@ -267,6 +305,31 @@ export async function importWorkbook(
     for (const p of data.sales_policies) touchedProjectCodes.add(p.project_code);
     for (const f of data.faqs) touchedProjectCodes.add(f.project_code);
 
+    // --prune only applies to projects that have rows in the sheet: a sheet with nothing but its
+    // header is far more likely an unfinished file than a request to hide everything.
+    const getPrunableProjectIds = (
+      sheet: 'sales_policies' | 'faqs',
+      existingRows: readonly { project_id: string; is_active: boolean }[],
+    ): Set<string> => {
+      const withRows = new Set(data[sheet].map((row) => projectIdByCode.get(row.project_code)));
+      const prunable = new Set<string>();
+      for (const id of touchedProjectIds) {
+        if (withRows.has(id)) {
+          prunable.add(id);
+        } else if (existingRows.some((row) => row.project_id === id && row.is_active)) {
+          warnings.push({
+            sheet,
+            row: 1,
+            column: 'project_code',
+            value: codeByProjectId.get(id) ?? id,
+            message:
+              'Sheet không có dòng nào của dự án này nên --prune bỏ qua, không ẩn dữ liệu cũ',
+          });
+        }
+      }
+      return prunable;
+    };
+
     const touchedProjectIds: string[] = [];
     const codeByProjectId = new Map<string, string>();
     for (const pCode of touchedProjectCodes) {
@@ -299,10 +362,17 @@ export async function importWorkbook(
         buildingIdByKey.set(key, row.id);
       }
 
-      for (const b of data.buildings) {
-        const projectId = projectIdByCode.get(b.project_code) as string;
-        const key = `${projectId}::${b.name}`;
+      for (const fileRow of data.buildings) {
+        const projectId = projectIdByCode.get(fileRow.project_code) as string;
+        const key = `${projectId}::${fileRow.name}`;
         const cur = bldMap.get(key);
+        const b = cur
+          ? keepAbsentColumns(
+              fileRow,
+              { total_floors: cur.total_floors, description: cur.description },
+              presentColumns.buildings,
+            )
+          : fileRow;
         if (!cur) {
           const ins = await client.query<{ id: string }>(
             `INSERT INTO buildings (project_id, name, total_floors, description)
@@ -369,17 +439,17 @@ export async function importWorkbook(
       const fileUnitKeys = new Set<string>();
       const toInsert: { projectId: string; buildingId: string | null; unit: ValidUnit }[] = [];
 
-      for (const u of data.units) {
-        const projectId = projectIdByCode.get(u.project_code) as string;
-        const buildingId = u.building_name
-          ? (buildingIdByKey.get(`${projectId}::${u.building_name}`) ?? null)
+      for (const fileRow of data.units) {
+        const projectId = projectIdByCode.get(fileRow.project_code) as string;
+        const fileBuildingId = fileRow.building_name
+          ? (buildingIdByKey.get(`${projectId}::${fileRow.building_name}`) ?? null)
           : null;
-        const key = `${projectId}::${u.code}`;
+        const key = `${projectId}::${fileRow.code}`;
         fileUnitKeys.add(key);
 
         const cur = existingMap.get(key);
         if (!cur) {
-          toInsert.push({ projectId, buildingId, unit: u });
+          toInsert.push({ projectId, buildingId: fileBuildingId, unit: fileRow });
           continue;
         }
 
@@ -387,6 +457,28 @@ export async function importWorkbook(
         const curPricePerM2 = toNumOrNull(cur.price_per_m2);
         const curGross = toNumOrNull(cur.area_gross_m2);
         const curNet = toNumOrNull(cur.area_net_m2);
+        const buildingId = presentColumns.units.has('building_name')
+          ? fileBuildingId
+          : cur.building_id;
+        const u = keepAbsentColumns(
+          fileRow,
+          {
+            floor: cur.floor,
+            unit_type: cur.unit_type,
+            bedrooms: cur.bedrooms,
+            bathrooms: cur.bathrooms,
+            area_gross_m2: curGross,
+            area_net_m2: curNet,
+            direction: cur.direction,
+            balcony_direction: cur.balcony_direction,
+            view: cur.view,
+            price: curPrice,
+            price_per_m2: curPricePerM2,
+            price_note: cur.price_note,
+            floorplan_url: cur.floorplan_url,
+          },
+          presentColumns.units,
+        );
 
         const changed =
           !sameStr(cur.building_id, buildingId) ||
@@ -524,18 +616,31 @@ export async function importWorkbook(
         travel_min: number | null;
       }>(
         `SELECT id, project_id, category, name, description, is_internal, distance_km, travel_min
-         FROM amenities WHERE project_id = ANY($1::uuid[])`,
+         FROM amenities WHERE project_id = ANY($1::uuid[]) ORDER BY created_at, id`,
         [touchedProjectIds],
       );
       const amenMap = new Map(existingAmen.rows.map((r) => [`${r.project_id}::${r.name}`, r]));
       const fileAmenKeys = new Set<string>();
 
-      for (const a of data.amenities) {
-        const projectId = projectIdByCode.get(a.project_code) as string;
-        const key = `${projectId}::${a.name}`;
+      for (const fileRow of data.amenities) {
+        const projectId = projectIdByCode.get(fileRow.project_code) as string;
+        const key = `${projectId}::${fileRow.name}`;
         fileAmenKeys.add(key);
 
         const cur = amenMap.get(key);
+        const a = cur
+          ? keepAbsentColumns(
+              fileRow,
+              {
+                category: cur.category,
+                description: cur.description,
+                is_internal: cur.is_internal,
+                distance_km: toNumOrNull(cur.distance_km),
+                travel_min: cur.travel_min,
+              },
+              presentColumns.amenities,
+            )
+          : fileRow;
         if (!cur) {
           await client.query(
             `INSERT INTO amenities (project_id, category, name, description, is_internal, distance_km, travel_min)
@@ -605,7 +710,7 @@ export async function importWorkbook(
       }>(
         `SELECT id, project_id, policy_type, title, content,
                 valid_from::text AS valid_from, valid_to::text AS valid_to, is_active
-         FROM sales_policies WHERE project_id = ANY($1::uuid[])`,
+         FROM sales_policies WHERE project_id = ANY($1::uuid[]) ORDER BY created_at, id`,
         [touchedProjectIds],
       );
       const polMap = new Map(
@@ -613,12 +718,19 @@ export async function importWorkbook(
       );
       const filePolKeys = new Set<string>();
 
-      for (const p of data.sales_policies) {
-        const projectId = projectIdByCode.get(p.project_code) as string;
-        const key = `${projectId}::${p.policy_type}::${p.title}`;
+      for (const fileRow of data.sales_policies) {
+        const projectId = projectIdByCode.get(fileRow.project_code) as string;
+        const key = `${projectId}::${fileRow.policy_type}::${fileRow.title}`;
         filePolKeys.add(key);
 
         const cur = polMap.get(key);
+        const p = cur
+          ? keepAbsentColumns(
+              fileRow,
+              { valid_from: cur.valid_from, valid_to: cur.valid_to },
+              presentColumns.sales_policies,
+            )
+          : fileRow;
         if (!cur) {
           await client.query(
             `INSERT INTO sales_policies (project_id, policy_type, title, content, valid_from, valid_to, is_active)
@@ -650,9 +762,10 @@ export async function importWorkbook(
       }
 
       if (prune) {
+        const prunable = getPrunableProjectIds('sales_policies', existingPol.rows);
         for (const row of existingPol.rows) {
           const key = `${row.project_id}::${row.policy_type}::${row.title}`;
-          if (row.is_active && !filePolKeys.has(key)) {
+          if (row.is_active && prunable.has(row.project_id) && !filePolKeys.has(key)) {
             await client.query('UPDATE sales_policies SET is_active = false WHERE id = $1::uuid', [
               row.id,
             ]);
@@ -675,7 +788,7 @@ export async function importWorkbook(
         is_active: boolean;
       }>(
         `SELECT id, project_id, question, answer, is_active
-         FROM faqs WHERE project_id = ANY($1::uuid[])`,
+         FROM faqs WHERE project_id = ANY($1::uuid[]) ORDER BY created_at, id`,
         [touchedProjectIds],
       );
       const faqMap = new Map(existingFaq.rows.map((r) => [`${r.project_id}::${r.question}`, r]));
@@ -711,9 +824,10 @@ export async function importWorkbook(
       }
 
       if (prune) {
+        const prunable = getPrunableProjectIds('faqs', existingFaq.rows);
         for (const row of existingFaq.rows) {
           const key = `${row.project_id}::${row.question}`;
-          if (row.is_active && !fileFaqKeys.has(key)) {
+          if (row.is_active && prunable.has(row.project_id) && !fileFaqKeys.has(key)) {
             await client.query('UPDATE faqs SET is_active = false WHERE id = $1::uuid', [row.id]);
             stats.faqs.pruned += 1;
             changedProjectIds.add(row.project_id);
@@ -747,7 +861,7 @@ export async function importWorkbook(
       success: true,
       exitCode: 0,
       errors: [],
-      warnings: validation.warnings,
+      warnings,
       stats,
       priceChanges,
       statusChanges,

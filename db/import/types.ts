@@ -9,6 +9,57 @@ export const SHEET_NAMES = [
 
 export type SheetName = (typeof SHEET_NAMES)[number];
 
+/** Every column the importer understands, per sheet (header names without the `*`). */
+export const SHEET_COLUMNS: Record<SheetName, readonly string[]> = {
+  projects: [
+    'code',
+    'name',
+    'developer',
+    'project_type',
+    'address',
+    'district',
+    'city',
+    'total_area_m2',
+    'total_units',
+    'handover_date',
+    'legal_status',
+    'description',
+    'highlights',
+    'status',
+  ],
+  buildings: ['project_code', 'name', 'total_floors', 'description'],
+  units: [
+    'project_code',
+    'building_name',
+    'code',
+    'floor',
+    'unit_type',
+    'bedrooms',
+    'bathrooms',
+    'area_gross_m2',
+    'area_net_m2',
+    'direction',
+    'balcony_direction',
+    'view',
+    'price',
+    'price_per_m2',
+    'price_note',
+    'status',
+    'floorplan_url',
+  ],
+  amenities: [
+    'project_code',
+    'category',
+    'name',
+    'description',
+    'is_internal',
+    'distance_km',
+    'travel_min',
+  ],
+  sales_policies: ['project_code', 'policy_type', 'title', 'content', 'valid_from', 'valid_to'],
+  faqs: ['project_code', 'question', 'answer'],
+};
+
 export interface RawRow {
   /** 1-based row number in the spreadsheet/CSV file */
   rowNumber: number;
@@ -106,6 +157,8 @@ export interface ValidFaq {
 
 export interface ValidatedData {
   presentSheets: Set<SheetName>;
+  /** Columns found in each sheet; values of absent columns are never written over DB values */
+  presentColumns: Record<SheetName, Set<string>>;
   projects: ValidProject[];
   buildings: ValidBuilding[];
   units: ValidUnit[];
