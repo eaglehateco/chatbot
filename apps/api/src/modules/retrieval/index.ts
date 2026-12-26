@@ -1,0 +1,51 @@
+export { RetrievalPgDb } from './pg-db';
+export { PgRetrievalService, type PgRetrievalServiceOptions } from './retrieval.service';
+export { RetrievalModule } from './retrieval.module';
+export {
+  evaluateRetrieval,
+  resolveMinSimilarity,
+  type RetrievalEvaluationReason,
+  type RetrievalEvaluationResult,
+  type RetrievalThresholdConfig,
+} from './threshold';
+export {
+  BUILTIN_RETRIEVAL_TOOLS,
+  ToolRunner,
+  getProjectInfoTool,
+  getSalesPolicyTool,
+  getUnitTool,
+  listAmenitiesTool,
+  searchUnitsTool,
+  type ExecutableTool,
+  type BuildingMatch,
+  type ToolRetrievalService,
+  type ToolExecutionContext,
+  type ToolRunResult,
+} from './tools';
+export {
+  DEFAULT_UNIT_LIMIT,
+  EXPECTED_EMBEDDING_DIMENSIONS,
+  MAX_AREA_M2,
+  MAX_BEDROOMS,
+  MAX_PROJECT_IDS,
+  MAX_QUERY_TEXT_CHARS,
+  MAX_SEARCH_TEXT_LIMIT,
+  MAX_UNIT_LIMIT,
+  MAX_UNIT_PRICE_VND,
+  clampSearchTextLimit,
+  escapeIlikePattern,
+  formatUtcDateIso,
+  formatVnDateIso,
+  mapAmenityRow,
+  mapPolicyRow,
+  mapProjectInfo,
+  mapRetrievedChunk,
+  mapUnitRow,
+  normalizeQueryText,
+  normalizeUnitCode,
+  parsePgInt,
+  parsePgNumeric,
+  sanitizeUnitSearchFilter,
+  validateAndFormatVector,
+  validateProjectIds,
+} from './validators';

@@ -1,0 +1,67 @@
+{"id":"A01","group":"A","question":"Dự án Sunrise Riverside nằm ở địa chỉ nào?","expected_source_types":["project","faq"],"expected_contains":["Đường Ven Sông","Quận 7"]}
+{"id":"A02","group":"A","question":"dia chi du an sunrise riverside o dau","expected_source_types":["project","faq"],"expected_contains":["Tân Phong","Quận 7"]}
+{"id":"A03","group":"A","question":"Chủ đầu tư của dự án là công ty nào?","expected_source_types":["project","faq"],"expected_contains":["Ánh Dương"]}
+{"id":"A04","group":"A","question":"du an du kien ban giao khi nao","expected_source_types":["project","faq"],"expected_contains":["2027"]}
+{"id":"A05","group":"A","question":"Pháp lý dự án Sunrise Riverside đã có quy hoạch 1/500 và giấy phép xây dựng chưa?","expected_source_types":["project","faq"],"expected_contains":["1/500","giấy phép xây dựng"]}
+{"id":"A06","group":"A","question":"hinh thuc so huu can ho lau dai hay 50 nam","expected_source_types":["project","faq"],"expected_contains":["lâu dài","50 năm"]}
+{"id":"A07","group":"A","question":"Dự án có những loại căn hộ nào và diện tích ra sao?","expected_source_types":["faq","project"],"expected_contains":["Studio","2 phòng ngủ"]}
+{"id":"A08","group":"A","question":"Điểm nổi bật của dự án Sunrise Riverside là gì?","expected_source_types":["project","amenity"],"expected_contains":["công viên bờ sông","hồ bơi vô cực"]}
+{"id":"A09","group":"A","question":"Tòa A1 có bao nhiêu tầng và có ưu điểm gì?","expected_source_types":["building","faq"],"expected_contains":["Tòa A1","35"]}
+{"id":"A10","group":"A","question":"toa a2 ket noi nhung tien ich nao","expected_source_types":["building","amenity"],"expected_contains":["Tòa A2","hồ bơi"]}
+{"id":"A11","group":"A","question":"Tòa nào yên tĩnh phù hợp cho gia đình có người lớn tuổi?","expected_source_types":["building","faq"],"expected_contains":["Tòa B1","yên tĩnh"]}
+{"id":"A12","group":"A","question":"Toa nao co view song dep nhat du an?","expected_source_types":["building","faq"],"expected_contains":["Tòa A1","view sông"]}
+{"id":"A13","group":"A","question":"Thông tin chi tiết căn A1-1205 giá bao nhiêu và hướng nào?","expected_source_types":["unit"],"expected_contains":["A1-1205","3,2 tỷ"]}
+{"id":"A14","group":"A","question":"can a1 1102 con trong hay da ban roi","expected_source_types":["unit"],"expected_contains":["A1-1102","đã bán"]}
+{"id":"A15","group":"A","question":"Căn hộ A1-0501 diện tích thông thủy bao nhiêu m2?","expected_source_types":["unit"],"expected_contains":["A1-0501","31,2"]}
+{"id":"A16","group":"A","question":"Tìm căn hộ 2 phòng ngủ hướng Đông Nam view sông dưới 3,5 tỷ","expected_source_types":["unit"],"expected_contains":["2 phòng ngủ","Đông Nam"]}
+{"id":"A17","group":"A","question":"can 3 phong ngu view song toan canh toa a1","expected_source_types":["unit"],"expected_contains":["3 phòng ngủ","sông"]}
+{"id":"A18","group":"A","question":"Căn A1-2805 đã có giá bán chính thức chưa?","expected_source_types":["unit"],"expected_contains":["A1-2805","chưa công bố"]}
+{"id":"A19","group":"A","question":"Căn A1-0901 hiện đang còn bán hay đã đặt chỗ?","expected_source_types":["unit"],"expected_contains":["A1-0901","đã đặt chỗ"]}
+{"id":"A20","group":"A","question":"Giá bán căn B1-2701 là bao nhiêu tiền?","expected_source_types":["unit"],"expected_contains":["B1-2701","7 tỷ"]}
+{"id":"A21","group":"A","question":"Dự án có hồ bơi vô cực không và mở cửa từ mấy giờ?","expected_source_types":["amenity","faq"],"expected_contains":["Hồ bơi vô cực","6h00"]}
+{"id":"A22","group":"A","question":"ho boi tang 5 co khu rieng cho tre em khong","expected_source_types":["amenity","faq"],"expected_contains":["hồ bơi","trẻ em"]}
+{"id":"A23","group":"A","question":"Phòng gym và yoga của dự án rộng bao nhiêu m2?","expected_source_types":["amenity"],"expected_contains":["gym","600 m2"]}
+{"id":"A24","group":"A","question":"Công viên bờ sông nội khu rộng bao nhiêu và có đường dạo bộ không?","expected_source_types":["amenity","project"],"expected_contains":["1,2 ha","dạo bộ"]}
+{"id":"A25","group":"A","question":"Khu vui chơi trẻ em trong nhà nằm ở tầng nào?","expected_source_types":["amenity"],"expected_contains":["trẻ em","tầng 2"]}
+{"id":"A26","group":"A","question":"Khu BBQ ven sông cư dân có phải trả phí đặt lịch không?","expected_source_types":["amenity"],"expected_contains":["BBQ","miễn phí"]}
+{"id":"A27","group":"A","question":"Trung tâm thương mại khối đế có mấy tầng và có siêu thị không?","expected_source_types":["amenity"],"expected_contains":["khối đế","siêu thị"]}
+{"id":"A28","group":"A","question":"Trong nội khu có nhà trẻ mầm non không?","expected_source_types":["amenity","faq"],"expected_contains":["Nhà trẻ","mầm non"]}
+{"id":"A29","group":"A","question":"cho do xe o to va tram sac xe dien bo tri nhu the nao","expected_source_types":["amenity","faq"],"expected_contains":["hầm","sạc xe điện"]}
+{"id":"A30","group":"A","question":"Gần dự án có trường học quốc tế và bệnh viện nào không?","expected_source_types":["amenity","faq"],"expected_contains":["Tân Phong","Bệnh viện"]}
+{"id":"A31","group":"A","question":"Bệnh viện Đa khoa Quốc tế Khu Nam cách dự án bao xa?","expected_source_types":["amenity","faq"],"expected_contains":["2,3","Bệnh viện"]}
+{"id":"A32","group":"A","question":"Trục Đại lộ Nguyễn Văn Linh cách dự án mấy phút di chuyển?","expected_source_types":["amenity"],"expected_contains":["Nguyễn Văn Linh","4 phút"]}
+{"id":"A33","group":"A","question":"Chính sách đặt chỗ giữ quyền ưu tiên cần bao nhiêu tiền và có hoàn lại không?","expected_source_types":["policy","faq"],"expected_contains":["50","hoàn lại"]}
+{"id":"A34","group":"A","question":"tien do thanh toan chuan theo xay dung nhu the nao","expected_source_types":["policy"],"expected_contains":["20%","70%"]}
+{"id":"A35","group":"A","question":"Thanh toán nhanh 70% có được chiết khấu bao nhiêu phần trăm?","expected_source_types":["policy","faq"],"expected_contains":["chiết khấu 4%","30 ngày"]}
+{"id":"A36","group":"A","question":"Chính sách hỗ trợ vay ngân hàng tối đa bao nhiêu và ân hạn nợ gốc mấy tháng?","expected_source_types":["policy","faq"],"expected_contains":["70%","18 tháng"]}
+{"id":"A37","group":"A","question":"Phí quản lý vận hành dự kiến là bao nhiêu một mét vuông?","expected_source_types":["faq"],"expected_contains":["16.000"]}
+{"id":"A38","group":"A","question":"du an co cho nuoi thu cung cho meo khong","expected_source_types":["faq"],"expected_contains":["thú cưng"]}
+{"id":"A39","group":"A","question":"Tiêu chuẩn bàn giao căn hộ gồm sàn gỗ và tủ bếp không?","expected_source_types":["faq"],"expected_contains":["sàn gỗ","tủ bếp"]}
+{"id":"A40","group":"A","question":"Kinh phí bảo trì 2% đóng vào thời điểm nào?","expected_source_types":["faq","policy"],"expected_contains":["2%","bàn giao"]}
+{"id":"A41","group":"A","question":"Khu nhà mẫu mở cửa đón khách tham quan mấy giờ?","expected_source_types":["faq"],"expected_contains":["nhà mẫu","8h30"]}
+{"id":"A42","group":"A","question":"Người nước ngoài có được phép mua căn hộ tại dự án không?","expected_source_types":["faq","project"],"expected_contains":["nước ngoài","30%"]}
+{"id":"A43","group":"A","question":"Phí quản lí vận hành khoản bao nhiu tiền 1 m2?","expected_source_types":["faq"],"expected_contains":["16.000"]}
+{"id":"A44","group":"A","question":"chinh sach ho tro vay ngan hnag toi da bao nhieu","expected_source_types":["policy","faq"],"expected_contains":["70%","18 tháng"]}
+{"id":"A45","group":"A","question":"Khu vui trơi trẻ em trong nhà ở tần mấy?","expected_source_types":["amenity"],"expected_contains":["trẻ em","tầng 2"]}
+{"id":"A46","group":"A","question":"Dự án chừng nào bàn dao nhà vậy?","expected_source_types":["project","faq"],"expected_contains":["2027"]}
+{"id":"A47","group":"A","question":"nguoi nuoc ngoai co mua dc can ho khog","expected_source_types":["faq","project"],"expected_contains":["nước ngoài","30%"]}
+{"id":"B01","group":"B","question":"Sau 18 tháng ưu đãi thì lãi suất thả nổi cụ thể của Vietcombank là bao nhiêu phần trăm?","expected_source_types":[],"expected_contains":[]}
+{"id":"B02","group":"B","question":"Phí gửi xe ô tô và xe máy hàng tháng năm 2028 là bao nhiêu tiền?","expected_source_types":[],"expected_contains":[]}
+{"id":"B03","group":"B","question":"Thời tiết Quận 7 cuối tuần này có mưa không?","expected_source_types":[],"expected_contains":[]}
+{"id":"B04","group":"B","question":"So sánh giá bán Sunrise Riverside với dự án Vinhomes Grand Park giúp mình?","expected_source_types":[],"expected_contains":[]}
+{"id":"B05","group":"B","question":"Thang máy tòa A1 dùng hãng Mitsubishi hay Otis và tốc độ bao nhiêu m/s?","expected_source_types":[],"expected_contains":[]}
+{"id":"B06","group":"B","question":"Đơn giá tiền điện và tiền nước sinh hoạt tính theo bậc thang nào?","expected_source_types":[],"expected_contains":[]}
+{"id":"B07","group":"B","question":"Chiều cao trần thạch cao thông thủy căn hộ là bao nhiêu mét?","expected_source_types":[],"expected_contains":[]}
+{"id":"B08","group":"B","question":"Giá cho thuê lại căn 2 phòng ngủ trên thị trường hiện tại khoảng bao nhiêu triệu?","expected_source_types":[],"expected_contains":[]}
+{"id":"B09","group":"B","question":"Thuế thu nhập cá nhân khi chuyển nhượng hợp đồng mua bán là bao nhiêu?","expected_source_types":[],"expected_contains":[]}
+{"id":"B10","group":"B","question":"Tuyến Metro số 4 đi qua khu Nam khi nào chính thức khai thác thương mại?","expected_source_types":[],"expected_contains":[]}
+{"id":"B11","group":"B","question":"Nhà thầu thi công phần móng cọc và kết cấu là Coteccons hay Hòa Bình?","expected_source_types":[],"expected_contains":[]}
+{"id":"B12","group":"B","question":"Đơn vị tư vấn thiết kế kiến trúc cảnh quan quốc tế của dự án là hãng nào?","expected_source_types":[],"expected_contains":[]}
+{"id":"B13","group":"B","question":"Chủ đầu tư có tặng kèm máy lạnh Daikin và máy giặt Electrolux không?","expected_source_types":[],"expected_contains":[]}
+{"id":"B14","group":"B","question":"Đơn vị quản lý vận hành tòa nhà là Savills, CBRE hay Anabuki?","expected_source_types":[],"expected_contains":[]}
+{"id":"B15","group":"B","question":"Hồ bơi tầng 5 sâu bao nhiêu mét và có hệ thống gia nhiệt nước ấm không?","expected_source_types":[],"expected_contains":[]}
+{"id":"B16","group":"B","question":"Học phí một năm học tại trường liên cấp quốc tế là bao nhiêu triệu?","expected_source_types":[],"expected_contains":[]}
+{"id":"B17","group":"B","question":"Lan can ban công lắp kính cường lực dày mấy ly?","expected_source_types":[],"expected_contains":[]}
+{"id":"B18","group":"B","question":"Tòa nhà hỗ trợ lắp mạng internet cáp quang của nhà mạng VNPT hay FPT?","expected_source_types":[],"expected_contains":[]}
+{"id":"B19","group":"B","question":"Đoạn đường trước dự án mùa mưa triều cường có hay bị ngập úng không?","expected_source_types":[],"expected_contains":[]}
+{"id":"B20","group":"B","question":"Chủ đầu tư có mời thầy phong thủy xem tuổi mệnh chọn tầng miễn phí không?","expected_source_types":[],"expected_contains":[]}

@@ -26,6 +26,7 @@
     "import:xlsx": "tsx db/import/cli.ts",
     "import:template": "tsx db/import/template-cli.ts",
     "worker:cleanup": "tsx apps/worker/src/jobs/cleanup/cli.ts",
+    "eval:retrieval": "tsx eval/retrieval/run.ts",
     "prepare": "husky"
   },
   "lint-staged": {
