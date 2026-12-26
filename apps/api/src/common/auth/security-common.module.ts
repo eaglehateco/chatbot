@@ -8,7 +8,7 @@ import type { Logger } from 'pino';
 import { JWT_TTL_SEC, type Clock, type Db } from '@app/shared-types';
 import { createCrypto, createCryptoFromEnv, type CryptoService } from '@app/core-utils';
 import { createLogger } from '../logger';
-import { registerStrictCorsPreflightHook, SiteGuard, SiteRepository } from '../guards';
+import { registerStrictCorsHook, SiteGuard, SiteRepository } from '../guards';
 import {
   parseTrustedProxies,
   RateLimiterService,
@@ -75,6 +75,7 @@ const OWNED_REDIS_TOKEN = Symbol('SECURITY_OWNED_REDIS');
         const redis = new Redis(url, {
           lazyConnect: true,
           connectTimeout: 1_000,
+          commandTimeout: 1_000,
           maxRetriesPerRequest: 1,
           enableOfflineQueue: false,
           retryStrategy: (times) => Math.min(times * 200, 2_000),
@@ -202,12 +203,18 @@ export class SecurityCommonModule implements OnModuleInit, OnModuleDestroy {
     private readonly ownedRedis?: Redis | null,
   ) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
+    // With enableOfflineQueue off, commands sent before the connection is ready fail. Connect first so
+    // the first requests do not fall back to memory. If Redis is down the API still starts.
+    if (this.ownedRedis?.status === 'wait') {
+      await this.ownedRedis.connect().catch(() => undefined);
+    }
+
     const adapter = this.adapterHost?.httpAdapter;
     if (!adapter) return;
     const instance = adapter.getInstance<FastifyInstance>();
     if (instance && typeof instance.addHook === 'function') {
-      registerStrictCorsPreflightHook(instance, this.siteRepo ?? null);
+      registerStrictCorsHook(instance, this.siteRepo ?? null);
     }
   }
 

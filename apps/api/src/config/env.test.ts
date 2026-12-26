@@ -79,4 +79,35 @@ describe('API loadConfig', () => {
     );
     expect(testCfg.META_GRAPH_BASE_URL).toBe('http://127.0.0.1:9999');
   });
+
+  it('kiểm tra TRUSTED_PROXIES, JWT_VERIFY_KEYS và COOKIE_SECURE khi khởi động', () => {
+    const cfg = loadConfig(
+      createValidEnv({
+        TRUSTED_PROXIES: '127.0.0.1, 10.0.0.0/8, ::1',
+        JWT_VERIFY_KEYS: JSON.stringify({ k0: 'x'.repeat(32) }),
+      }),
+    );
+    expect(cfg.TRUSTED_PROXIES).toContain('10.0.0.0/8');
+    expect(cfg.COOKIE_SECURE).toBe('true');
+    // Dòng để trống trong .env.example được coi như không đặt
+    const blank = createValidEnv({ TRUSTED_PROXIES: '', JWT_VERIFY_KEYS: '' });
+    expect(() => loadConfig(blank)).not.toThrow();
+
+    expect(() => loadConfig(createValidEnv({ TRUSTED_PROXIES: '10.0.0.0/99' }))).toThrow(
+      /TRUSTED_PROXIES/,
+    );
+    expect(() => loadConfig(createValidEnv({ JWT_VERIFY_KEYS: '{"k0":"ngan"}' }))).toThrow(
+      /JWT_VERIFY_KEYS/,
+    );
+    expect(() => loadConfig(createValidEnv({ COOKIE_SECURE: 'no' }))).toThrow(/COOKIE_SECURE/);
+  });
+
+  it('production bắt buộc TURNSTILE_SECRET và không cho tắt cờ Secure của cookie', () => {
+    expect(() => loadConfig(createValidEnv({ NODE_ENV: 'production' }))).toThrow(
+      /TURNSTILE_SECRET/,
+    );
+    const env = createValidEnv({ NODE_ENV: 'production', TURNSTILE_SECRET: 'test-secret' });
+    expect(() => loadConfig(env)).not.toThrow();
+    expect(() => loadConfig({ ...env, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
+  });
 });

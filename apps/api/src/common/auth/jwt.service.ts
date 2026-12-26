@@ -64,6 +64,32 @@ function base64UrlDecodeJson(segment: string): Record<string, unknown> | null {
 }
 
 /**
+ * Parses `JWT_VERIFY_KEYS` (`{"<kid>":"<secret>"}`). Errors never quote the input, which holds secrets.
+ */
+export function parseJwtVerifyKeys(raw: string): Record<string, string> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('JWT_VERIFY_KEYS must be a valid JSON object');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('JWT_VERIFY_KEYS must be a JSON object mapping kid to secret');
+  }
+  const keys: Record<string, string> = {};
+  for (const [kid, secret] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!kid.trim()) {
+      throw new Error('JWT_VERIFY_KEYS contains an empty kid');
+    }
+    if (typeof secret !== 'string' || Buffer.byteLength(secret, 'utf8') < MIN_KEY_BYTES) {
+      throw new Error(`JWT_VERIFY_KEYS: every secret must be at least ${MIN_KEY_BYTES} bytes`);
+    }
+    keys[kid] = secret;
+  }
+  return keys;
+}
+
+/**
  * HS256 (>= 256-bit HMAC-SHA256) JWT service using Node built-in `node:crypto`.
  * Supports multi-key rotation via `kid` header and strictly rejects `alg: none` or mismatched algorithms.
  */
@@ -102,14 +128,7 @@ export class JwtService {
     const keys: Record<string, string> = {};
     const extraRaw = env['JWT_VERIFY_KEYS'];
     if (extraRaw && extraRaw.trim().length > 0) {
-      const parsed: unknown = JSON.parse(extraRaw);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        for (const [kid, secret] of Object.entries(parsed as Record<string, unknown>)) {
-          if (typeof secret === 'string' && Buffer.byteLength(secret, 'utf8') >= MIN_KEY_BYTES) {
-            keys[kid] = secret;
-          }
-        }
-      }
+      Object.assign(keys, parseJwtVerifyKeys(extraRaw));
     }
     keys[activeKid] = activeKey;
     const ttl = env['JWT_TTL_SEC'] ? Number(env['JWT_TTL_SEC']) : JWT_TTL_SEC;

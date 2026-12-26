@@ -15,6 +15,8 @@ import {
   RETRIEVAL_MIN_SIMILARITY,
   RETRIEVAL_TOP_K,
 } from '@app/shared-types';
+import { parseJwtVerifyKeys } from '../common/auth/jwt.service';
+import { findInvalidTrustedProxies } from '../common/rate-limit/ip';
 
 export class ConfigValidationError extends Error {
   constructor(public readonly issues: { field: string; message: string }[]) {
@@ -72,6 +74,28 @@ const EncryptionKeysSchema = z
     return result;
   });
 
+const JwtVerifyKeysSchema = z.string().superRefine((raw, ctx) => {
+  if (raw.trim() === '') return;
+  try {
+    parseJwtVerifyKeys(raw);
+  } catch (err) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: err instanceof Error ? err.message : 'Invalid value',
+    });
+  }
+});
+
+const TrustedProxiesSchema = z.string().superRefine((raw, ctx) => {
+  const invalid = findInvalidTrustedProxies(raw);
+  if (invalid.length > 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Must be a comma-separated list of IPs or IPv4 CIDRs; invalid: ${invalid.join(', ')}`,
+    });
+  }
+});
+
 const ApiEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
@@ -87,6 +111,9 @@ const ApiEnvSchema = z
 
     JWT_SIGNING_KEY: z.string().min(32, 'Must be at least 32 characters'),
     JWT_KID: z.string().trim().min(1, 'Required'),
+    JWT_VERIFY_KEYS: JwtVerifyKeysSchema.optional(),
+    TRUSTED_PROXIES: TrustedProxiesSchema.optional(),
+    COOKIE_SECURE: z.enum(['true', 'false']).default('true'),
     DATA_ENCRYPTION_KEYS: EncryptionKeysSchema,
     DATA_ENCRYPTION_ACTIVE_VERSION: z.string().trim().min(1, 'Required'),
     // Same rule as createCrypto() in @app/core-utils, so a bad pepper fails at startup
@@ -101,6 +128,7 @@ const ApiEnvSchema = z
     META_VERIFY_TOKEN: z.string().min(1).optional(),
     META_GRAPH_VERSION: z.string().min(1).optional(),
     META_GRAPH_BASE_URL: z.string().url().default(DEFAULT_META_GRAPH_BASE_URL),
+    TURNSTILE_SITE_KEY: z.string().optional(),
     TURNSTILE_SECRET: z.string().min(1).optional(),
     SMTP_URL: z.string().url().optional(),
 
@@ -144,6 +172,20 @@ const ApiEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['META_GRAPH_BASE_URL'],
         message: `Must equal ${DEFAULT_META_GRAPH_BASE_URL} in production`,
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.COOKIE_SECURE === 'false') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['COOKIE_SECURE'],
+        message: 'Must not be false in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && !data.TURNSTILE_SECRET?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['TURNSTILE_SECRET'],
+        message: 'Required in production (every registration is rejected without it)',
       });
     }
   });

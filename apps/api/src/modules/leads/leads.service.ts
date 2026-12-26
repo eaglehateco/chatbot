@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Logger } from 'pino';
 import { AppError, type Clock, type Db, type Tx } from '@app/shared-types';
@@ -12,7 +13,7 @@ import {
 import type { CaptchaVerifier } from './captcha.verifier';
 import { parseLeadRequest, SessionMessagesQuerySchema } from './leads.schemas';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SESSION_MAX_IDLE_MS = 24 * 60 * 60 * 1_000;
 const DEFAULT_GREETING_TEMPLATE =
   'Chào anh/chị {{name}}, mình là trợ lý tư vấn dự án. Anh/chị đang tìm căn như thế nào ạ?';
@@ -72,17 +73,14 @@ export interface ListMessagesResult {
   next_before: string | null;
 }
 
-function isPgUniqueViolation(err: unknown, constraintName?: string): boolean {
-  if (typeof err !== 'object' || err === null) return false;
-  const pgErr = err as { code?: unknown; constraint?: unknown };
-  if (pgErr.code !== '23505') return false;
-  if (constraintName && pgErr.constraint !== constraintName) return false;
-  return true;
+function isPgUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
 }
 
 function renderGreeting(template: string, fullName: string): string {
   if (template.includes('{{name}}')) {
-    return template.replace(/\{\{name\}\}/g, fullName);
+    // Replacer function: a plain string would interpret `$&`, `$'`... typed in the name
+    return template.replace(/\{\{name\}\}/g, () => fullName);
   }
   return template;
 }
@@ -176,84 +174,49 @@ export class LeadsService {
       const shouldFillEmail =
         !hasEmailConflict && target.email_hash === null && params.emailHash !== null;
 
-      await tx.query('SAVEPOINT sp_cust_update');
-      try {
-        await tx.query(
-          `UPDATE customers
-           SET full_name = $2,
-               phone_enc = CASE WHEN $3::boolean THEN $4::bytea ELSE phone_enc END,
-               phone_hash = CASE WHEN $3::boolean THEN $5::bytea ELSE phone_hash END,
-               phone_last4 = CASE WHEN $3::boolean THEN $6::char(4) ELSE phone_last4 END,
-               email_enc = CASE WHEN $7::boolean THEN $8::bytea ELSE email_enc END,
-               email_hash = CASE WHEN $7::boolean THEN $9::bytea ELSE email_hash END,
-               consent_at = $10,
-               consent_version = $11,
-               last_seen_at = $10,
-               profile = CASE
-                 WHEN $12::boolean THEN profile || '{"_conflict_email": true}'::jsonb
-                 ELSE profile
-               END
-           WHERE id = $1::uuid`,
-          [
-            target.id,
-            params.fullName,
-            shouldFillPhone,
-            shouldFillPhone ? params.phoneEnc : null,
-            shouldFillPhone ? params.phoneHash : null,
-            shouldFillPhone ? params.last4 : null,
-            shouldFillEmail,
-            shouldFillEmail ? params.emailEnc : null,
-            shouldFillEmail ? params.emailHash : null,
-            params.consentAt,
-            params.consentVersion,
-            hasEmailConflict,
-          ],
-        );
-        await tx.query('RELEASE SAVEPOINT sp_cust_update');
-        return target.id;
-      } catch (err) {
-        if (isPgUniqueViolation(err, 'uq_cust_email')) {
-          await tx.query('ROLLBACK TO SAVEPOINT sp_cust_update');
-          await tx.query(
-            `UPDATE customers
-             SET full_name = $2,
-                 consent_at = $3,
-                 consent_version = $4,
-                 last_seen_at = $3,
-                 profile = profile || '{"_conflict_email": true}'::jsonb
-             WHERE id = $1::uuid`,
-            [target.id, params.fullName, params.consentAt, params.consentVersion],
-          );
-          await tx.query('RELEASE SAVEPOINT sp_cust_update');
-          return target.id;
-        }
-        throw err;
-      }
+      await tx.query(
+        `UPDATE customers
+         SET full_name = $2,
+             phone_enc = CASE WHEN $3::boolean THEN $4::bytea ELSE phone_enc END,
+             phone_hash = CASE WHEN $3::boolean THEN $5::bytea ELSE phone_hash END,
+             phone_last4 = CASE WHEN $3::boolean THEN $6::char(4) ELSE phone_last4 END,
+             email_enc = CASE WHEN $7::boolean THEN $8::bytea ELSE email_enc END,
+             email_hash = CASE WHEN $7::boolean THEN $9::bytea ELSE email_hash END,
+             consent_at = $10,
+             consent_version = $11,
+             last_seen_at = $10,
+             profile = CASE
+               WHEN $12::boolean THEN profile || '{"_conflict_email": true}'::jsonb
+               ELSE profile
+             END
+         WHERE id = $1::uuid`,
+        [
+          target.id,
+          params.fullName,
+          shouldFillPhone,
+          shouldFillPhone ? params.phoneEnc : null,
+          shouldFillPhone ? params.phoneHash : null,
+          shouldFillPhone ? params.last4 : null,
+          shouldFillEmail,
+          shouldFillEmail ? params.emailEnc : null,
+          shouldFillEmail ? params.emailHash : null,
+          params.consentAt,
+          params.consentVersion,
+          hasEmailConflict,
+        ],
+      );
+      return target.id;
     };
 
-    const { byPhone, byEmail } = await findExisting();
-    if (byPhone && byEmail && byPhone.id !== byEmail.id) {
-      // Conflict: phone matches customer A, email matches customer B -> do NOT merge, keep A and flag
-      return updateExisting(byPhone, true);
-    }
-    if (byPhone) {
-      return updateExisting(byPhone, false);
-    }
-    if (byEmail) {
-      return updateExisting(byEmail, false);
-    }
-
-    // Attempt atomic INSERT with SAVEPOINT retry on concurrent unique index conflict
-    await tx.query('SAVEPOINT sp_cust_insert');
-    try {
+    const insertNew = async (includeEmail: boolean): Promise<string> => {
       const ins = await tx.query<{ id: string }>(
         `INSERT INTO customers (
            site_id, full_name, phone_enc, phone_hash, phone_last4,
            email_enc, email_hash, consent_at, consent_version,
-           source_url, utm, last_seen_at
+           source_url, utm, last_seen_at, profile
          )
          VALUES ($1::uuid, $2, $3::bytea, $4::bytea, $5::char(4),
-                 $6::bytea, $7::bytea, $8, $9, $10, $11::jsonb, $8)
+                 $6::bytea, $7::bytea, $8, $9, $10, $11::jsonb, $8, $12::jsonb)
          RETURNING id`,
         [
           params.siteId,
@@ -261,34 +224,69 @@ export class LeadsService {
           params.phoneEnc,
           params.phoneHash,
           params.last4,
-          params.emailEnc,
-          params.emailHash,
+          includeEmail ? params.emailEnc : null,
+          includeEmail ? params.emailHash : null,
           params.consentAt,
           params.consentVersion,
           params.sourceUrl,
           JSON.stringify(params.utm),
+          JSON.stringify(includeEmail ? {} : { _conflict_email: true }),
         ],
       );
-      await tx.query('RELEASE SAVEPOINT sp_cust_insert');
       return ins.rows[0]!.id;
-    } catch (err) {
-      if (!isPgUniqueViolation(err)) {
-        throw err;
-      }
-      await tx.query('ROLLBACK TO SAVEPOINT sp_cust_insert');
-      await tx.query('RELEASE SAVEPOINT sp_cust_insert');
+    };
 
-      const afterRace = await findExisting();
-      if (afterRace.byPhone && afterRace.byEmail && afterRace.byPhone.id !== afterRace.byEmail.id) {
-        return updateExisting(afterRace.byPhone, true);
+    const upsertOnce = async (): Promise<string> => {
+      const { byPhone, byEmail } = await findExisting();
+      if (byPhone) {
+        // Phone matches customer A, email matches customer B -> do NOT merge, keep A and flag
+        return updateExisting(byPhone, byEmail !== null && byEmail.id !== byPhone.id);
       }
-      if (afterRace.byPhone) {
-        return updateExisting(afterRace.byPhone, false);
+      if (byEmail) {
+        const hasOtherPhone =
+          params.phoneHash !== null &&
+          byEmail.phone_hash !== null &&
+          !byEmail.phone_hash.equals(params.phoneHash);
+        // The phone decides who the customer is: a different phone on a known email becomes a new
+        // flagged customer, so the new number is kept and the existing record is left untouched
+        return hasOtherPhone ? insertNew(false) : updateExisting(byEmail, false);
       }
-      if (afterRace.byEmail) {
-        return updateExisting(afterRace.byEmail, false);
-      }
-      throw err;
+      return insertNew(true);
+    };
+
+    await this.lockIdentifiers(tx, params.siteId, params.phoneHash, params.emailHash);
+
+    // The locks above serialize registrations; the unique indexes stay the final safety net
+    await tx.query('SAVEPOINT sp_cust_upsert');
+    try {
+      const id = await upsertOnce();
+      await tx.query('RELEASE SAVEPOINT sp_cust_upsert');
+      return id;
+    } catch (err) {
+      if (!isPgUniqueViolation(err)) throw err;
+      await tx.query('ROLLBACK TO SAVEPOINT sp_cust_upsert');
+      return upsertOnce();
+    }
+  }
+
+  /**
+   * Takes transaction-scoped advisory locks on the phone and email being registered, always in the
+   * same order, so concurrent registrations sharing either one run one after another.
+   */
+  private async lockIdentifiers(
+    tx: Tx,
+    siteId: string,
+    phoneHash: Buffer | null,
+    emailHash: Buffer | null,
+  ): Promise<void> {
+    const keys: string[] = [];
+    if (phoneHash) keys.push(`chatbox:customer:${siteId}:phone:${phoneHash.toString('hex')}`);
+    if (emailHash) keys.push(`chatbox:customer:${siteId}:email:${emailHash.toString('hex')}`);
+    const lockIds = keys
+      .map((key) => crypto.createHash('sha256').update(key).digest().readBigInt64BE(0))
+      .sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+    for (const lockId of lockIds) {
+      await tx.query('SELECT pg_advisory_xact_lock($1::bigint)', [lockId.toString()]);
     }
   }
 
@@ -515,6 +513,10 @@ export class LeadsService {
       throw new AppError('TOKEN_INVALID', 401, 'Phát hiện dùng lại token cũ, phiên đã bị thu hồi.');
     }
 
+    if (rotation.status === 'unavailable') {
+      throw new AppError('INTERNAL', 503, 'Hệ thống tạm thời gián đoạn. Vui lòng thử lại sau.');
+    }
+
     if (rotation.status !== 'rotated') {
       throw new AppError('TOKEN_INVALID', 401, 'Token làm mới không hợp lệ hoặc đã hết hạn.');
     }
@@ -546,20 +548,18 @@ export class LeadsService {
     }
 
     const { limit, before } = parsed.data;
-    let beforeTimestamp: Date | null = null;
-    let beforeId: string | null = null;
+    const params: unknown[] = [sessionId, limit + 1];
+    let cursorSql = '';
 
     if (before) {
       if (UUID_REGEX.test(before)) {
-        const cursorRes = await this.db.query<{ created_at: Date | string }>(
-          `SELECT created_at FROM chat_messages WHERE id = $1::uuid AND session_id = $2::uuid LIMIT 1`,
-          [before, sessionId],
-        );
-        if (!cursorRes.rows[0]) {
-          return { messages: [], has_more: false, next_before: null };
-        }
-        beforeTimestamp = new Date(cursorRes.rows[0].created_at);
-        beforeId = before;
+        // Compare inside Postgres: a JS Date drops the microseconds of created_at and skips messages.
+        // An unknown id makes the subquery NULL and returns an empty page.
+        params.push(before);
+        cursorSql = `AND (m.created_at, m.id) < (
+             SELECT c.created_at, c.id FROM chat_messages c
+             WHERE c.id = $3::uuid AND c.session_id = $1::uuid
+           )`;
       } else {
         const parsedDate = new Date(before);
         if (Number.isNaN(parsedDate.getTime())) {
@@ -569,63 +569,27 @@ export class LeadsService {
             'Tham số before phải là UUID tin nhắn hoặc thời gian ISO hợp lệ.',
           );
         }
-        beforeTimestamp = parsedDate;
+        params.push(parsedDate);
+        cursorSql = 'AND m.created_at < $3';
       }
     }
 
-    const fetchLimit = limit + 1;
-    let res;
-    if (beforeTimestamp && beforeId) {
-      res = await this.db.query<MessageRow>(
-        `SELECT m.id, m.role, m.content, m.created_at, ht.ticket_no
-         FROM chat_messages m
-         LEFT JOIN LATERAL (
-           SELECT t.ticket_no FROM handoff_tickets t
-           WHERE t.message_id = m.id
-           ORDER BY t.created_at DESC
-           LIMIT 1
-         ) ht ON true
-         WHERE m.session_id = $1::uuid
-           AND m.role IN ('user', 'assistant')
-           AND (m.created_at < $2 OR (m.created_at = $2 AND m.id < $3::uuid))
-         ORDER BY m.created_at DESC, m.id DESC
-         LIMIT $4`,
-        [sessionId, beforeTimestamp, beforeId, fetchLimit],
-      );
-    } else if (beforeTimestamp) {
-      res = await this.db.query<MessageRow>(
-        `SELECT m.id, m.role, m.content, m.created_at, ht.ticket_no
-         FROM chat_messages m
-         LEFT JOIN LATERAL (
-           SELECT t.ticket_no FROM handoff_tickets t
-           WHERE t.message_id = m.id
-           ORDER BY t.created_at DESC
-           LIMIT 1
-         ) ht ON true
-         WHERE m.session_id = $1::uuid
-           AND m.role IN ('user', 'assistant')
-           AND m.created_at < $2
-         ORDER BY m.created_at DESC, m.id DESC
-         LIMIT $3`,
-        [sessionId, beforeTimestamp, fetchLimit],
-      );
-    } else {
-      res = await this.db.query<MessageRow>(
-        `SELECT m.id, m.role, m.content, m.created_at, ht.ticket_no
-         FROM chat_messages m
-         LEFT JOIN LATERAL (
-           SELECT t.ticket_no FROM handoff_tickets t
-           WHERE t.message_id = m.id
-           ORDER BY t.created_at DESC
-           LIMIT 1
-         ) ht ON true
-         WHERE m.session_id = $1::uuid
-           AND m.role IN ('user', 'assistant')
-         ORDER BY m.created_at DESC, m.id DESC
-         LIMIT $2`,
-        [sessionId, fetchLimit],
-      );
-    }
+    const res = await this.db.query<MessageRow>(
+      `SELECT m.id, m.role, m.content, m.created_at, ht.ticket_no
+       FROM chat_messages m
+       LEFT JOIN LATERAL (
+         SELECT t.ticket_no FROM handoff_tickets t
+         WHERE t.message_id = m.id
+         ORDER BY t.created_at DESC
+         LIMIT 1
+       ) ht ON true
+       WHERE m.session_id = $1::uuid
+         AND m.role IN ('user', 'assistant')
+         ${cursorSql}
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT $2`,
+      params,
+    );
 
     const hasMore = res.rows.length > limit;
     const pageDesc = hasMore ? res.rows.slice(0, limit) : res.rows;

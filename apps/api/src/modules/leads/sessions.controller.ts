@@ -23,7 +23,7 @@ import {
 } from '../../common/auth';
 import { applyStrictCorsHeaders } from '../../common/guards';
 import { SessionFeedbackSchema } from './leads.schemas';
-import { LeadsService } from './leads.service';
+import { LeadsService, UUID_REGEX } from './leads.service';
 
 function firstHeader(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -64,7 +64,9 @@ export class SessionsController {
 
       reply.header(
         'Set-Cookie',
-        buildRefreshCookieHeader(result.refreshToken, { secure: this.cookieSecure }),
+        buildRefreshCookieHeader(result.refreshToken, result.sessionId, {
+          secure: this.cookieSecure,
+        }),
       );
 
       return {
@@ -73,8 +75,12 @@ export class SessionsController {
         expires_in: result.expiresIn,
       };
     } catch (err) {
-      if (err instanceof AppError && err.httpStatus === 401) {
-        reply.header('Set-Cookie', buildClearRefreshCookieHeader({ secure: this.cookieSecure }));
+      // Only a well-formed id may reach the cookie Path attribute
+      if (err instanceof AppError && err.httpStatus === 401 && UUID_REGEX.test(sessionId)) {
+        reply.header(
+          'Set-Cookie',
+          buildClearRefreshCookieHeader(sessionId, { secure: this.cookieSecure }),
+        );
       }
       throw err;
     }

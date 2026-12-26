@@ -24,12 +24,13 @@ import {
   JwtGuard,
   JwtService,
   REFRESH_COOKIE_NAME,
+  REFRESH_REUSE_GRACE_MS,
   RefreshTokenStore,
   SECURITY_TOKENS,
   SecurityPgDb,
   parseCookieHeader,
 } from '../../common/auth';
-import { registerStrictCorsPreflightHook, SiteGuard, SiteRepository } from '../../common/guards';
+import { registerStrictCorsHook, SiteGuard, SiteRepository } from '../../common/guards';
 import { parseTrustedProxies, RateLimiterService, RateLimitGuard } from '../../common/rate-limit';
 import { WidgetController } from '../widget/widget.controller';
 import { FakeCaptchaVerifier } from './captcha.verifier';
@@ -161,7 +162,7 @@ describe.skipIf(skipInUnitOnlyCi)(
 
       const adapter = new FastifyAdapter({ logger: false });
       registerTraceIdHook(adapter.getInstance());
-      registerStrictCorsPreflightHook(adapter.getInstance(), siteRepo);
+      registerStrictCorsHook(adapter.getInstance(), siteRepo);
       app = await NestFactory.create<NestFastifyApplication>(TestT06AppModule, adapter, {
         logger: false,
       });
@@ -622,7 +623,8 @@ describe.skipIf(skipInUnitOnlyCi)(
       });
       expect(afterRefreshOk.statusCode).toBe(200);
 
-      // 7. Reusing old refresh token rtA1 -> revokes entire session in DB + 401!
+      // 7. Reusing old refresh token rtA1 after the grace window -> revokes entire session + 401
+      clock.advance(REFRESH_REUSE_GRACE_MS + 1);
       const replay = await app.inject({
         method: 'POST',
         url: `/v1/sessions/${sessionA}/token`,

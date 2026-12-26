@@ -31,7 +31,18 @@ interface CacheEntry<T> {
 }
 
 const DEFAULT_CACHE_TTL_MS = 30_000;
+/** Site keys come from an unauthenticated header, so the cache must not grow with every made-up key */
+const MAX_CACHE_ENTRIES = 1_000;
 const DEFAULT_CLOCK: Clock = { now: () => new Date() };
+
+function setBounded<T>(cache: Map<string, T>, key: string, value: T): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+}
 
 function mapSiteRow(row: RawSiteRow): SiteRecord {
   return {
@@ -67,7 +78,7 @@ export class SiteRepository {
   private readonly cacheTtlMs: number;
   private readonly byKeyCache = new Map<string, CacheEntry<SiteRecord | null>>();
   private readonly byIdCache = new Map<string, CacheEntry<SiteRecord | null>>();
-  private activeOriginsCache: CacheEntry<Set<string>> | null = null;
+  private knownOriginsCache: CacheEntry<Set<string>> | null = null;
 
   constructor(options: SiteRepositoryOptions) {
     this.db = options.db;
@@ -78,7 +89,7 @@ export class SiteRepository {
   clearCache(): void {
     this.byKeyCache.clear();
     this.byIdCache.clear();
-    this.activeOriginsCache = null;
+    this.knownOriginsCache = null;
   }
 
   async findBySiteKey(siteKey: string): Promise<SiteRecord | null> {
@@ -102,9 +113,9 @@ export class SiteRepository {
 
     const record = res.rows[0] ? mapSiteRow(res.rows[0]) : null;
     const expiresAtMs = nowMs + this.cacheTtlMs;
-    this.byKeyCache.set(trimmed, { value: record, expiresAtMs });
+    setBounded(this.byKeyCache, trimmed, { value: record, expiresAtMs });
     if (record) {
-      this.byIdCache.set(record.id, { value: record, expiresAtMs });
+      setBounded(this.byIdCache, record.id, { value: record, expiresAtMs });
     }
     return record;
   }
@@ -127,28 +138,28 @@ export class SiteRepository {
 
     const record = res.rows[0] ? mapSiteRow(res.rows[0]) : null;
     const expiresAtMs = nowMs + this.cacheTtlMs;
-    this.byIdCache.set(siteId, { value: record, expiresAtMs });
+    setBounded(this.byIdCache, siteId, { value: record, expiresAtMs });
     if (record) {
-      this.byKeyCache.set(record.siteKey, { value: record, expiresAtMs });
+      setBounded(this.byKeyCache, record.siteKey, { value: record, expiresAtMs });
     }
     return record;
   }
 
   /**
-   * Used exclusively for browser CORS `OPTIONS` preflight requests (where browsers omit
-   * custom header values like `X-Site-Key` until the actual request).
+   * Used only to decide whether the browser may read a response (CORS), including preflight, where
+   * `X-Site-Key` is not sent. Disabled sites are included so the widget can read `SITE_DISABLED`.
    */
-  async isOriginAllowedForAnyActiveSite(rawOrigin: string): Promise<boolean> {
+  async isOriginAllowedForAnySite(rawOrigin: string): Promise<boolean> {
     const normalized = normalizeOrigin(rawOrigin);
     if (!normalized) return false;
 
     const nowMs = this.clock.now().getTime();
-    if (this.activeOriginsCache && this.activeOriginsCache.expiresAtMs > nowMs) {
-      return this.activeOriginsCache.value.has(normalized);
+    if (this.knownOriginsCache && this.knownOriginsCache.expiresAtMs > nowMs) {
+      return this.knownOriginsCache.value.has(normalized);
     }
 
     const res = await this.db.query<{ allowed_origins: string[] | null }>(
-      `SELECT allowed_origins FROM sites WHERE is_active = true`,
+      `SELECT allowed_origins FROM sites`,
     );
 
     const allowedSet = new Set<string>();
@@ -160,7 +171,7 @@ export class SiteRepository {
       }
     }
 
-    this.activeOriginsCache = {
+    this.knownOriginsCache = {
       value: allowedSet,
       expiresAtMs: nowMs + this.cacheTtlMs,
     };

@@ -48,7 +48,9 @@ export class LeadsController {
 
     reply.header(
       'Set-Cookie',
-      buildRefreshCookieHeader(result.refreshToken, { secure: this.cookieSecure }),
+      buildRefreshCookieHeader(result.refreshToken, result.sessionId, {
+        secure: this.cookieSecure,
+      }),
     );
 
     return {

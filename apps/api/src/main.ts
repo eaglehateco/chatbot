@@ -42,6 +42,11 @@ async function bootstrap(): Promise<void> {
   }
 
   const logger = createLogger(config.LOG_LEVEL);
+  if (config.NODE_ENV === 'production' && !config.TRUSTED_PROXIES?.trim()) {
+    logger.warn(
+      'TRUSTED_PROXIES is empty: behind a reverse proxy all customers would share one IP rate limit',
+    );
+  }
   const app = await createApiApp(config);
   await app.listen(config.PORT, config.HOST);
   logger.info({ host: config.HOST, port: config.PORT, env: config.NODE_ENV }, 'API server started');

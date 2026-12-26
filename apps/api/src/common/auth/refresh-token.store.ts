@@ -7,29 +7,42 @@ import { constantTimeEqual, sha256Hex } from '@app/core-utils';
 export const REFRESH_COOKIE_NAME = 'chatbox_rt';
 export const REFRESH_TTL_SEC = 24 * 60 * 60; // 24 hours
 export const REFRESH_COOKIE_PATH = '/v1/sessions';
+/**
+ * Two tabs (or a retry after a lost response) can present the same cookie at nearly the same time.
+ * Within this window the token retired by the LAST rotation gets the same successor again instead of
+ * being treated as theft. Older tokens, or the same one after the window, still revoke the session.
+ */
+export const REFRESH_REUSE_GRACE_MS = 10_000;
 const MAX_RETIRED_HASHES = 10;
+const MAX_FALLBACK_RECORDS = 10_000;
 
 interface StoredRefreshRecord {
   activeHash: string;
   retiredHashes: string[];
+  /** Random seed of the last rotation; useless without the raw retired token */
+  rotationSeed?: string | undefined;
   updatedAtMs: number;
   expiresAtMs: number;
 }
 
 export type RefreshRotateOutcome =
-  { status: 'rotated'; newToken: string } | { status: 'reused' } | { status: 'invalid' };
+  | { status: 'rotated'; newToken: string }
+  | { status: 'reused' }
+  | { status: 'invalid' }
+  | { status: 'unavailable' };
 
 /**
  * Atomic Lua script for refresh token rotation with reuse detection.
- * Returns:
+ * Returns [status, seed]:
  *   - "ROTATED" when providedHash matches activeHash (replaces with newHash, pushes old to retiredHashes)
- *   - "REUSED" when providedHash matches any retiredHash (deletes key immediately)
+ *   - "GRACE" when providedHash was retired by the last rotation within the grace window
+ *   - "REUSED" when providedHash otherwise matches any retiredHash (deletes key immediately)
  *   - "INVALID" when key missing or hash does not match
  */
 const ROTATE_LUA = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then
-  return 'INVALID'
+  return {'INVALID', ''}
 end
 local rec = cjson.decode(raw)
 local provided = ARGV[1]
@@ -37,6 +50,8 @@ local nextHash = ARGV[2]
 local ttlSec = tonumber(ARGV[3])
 local nowMs = tonumber(ARGV[4])
 local maxRetired = tonumber(ARGV[5])
+local seed = ARGV[6]
+local graceMs = tonumber(ARGV[7])
 
 if rec.activeHash == provided then
   local retired = rec.retiredHashes or {}
@@ -46,29 +61,50 @@ if rec.activeHash == provided then
   end
   rec.activeHash = nextHash
   rec.retiredHashes = retired
+  rec.rotationSeed = seed
   rec.updatedAtMs = nowMs
   rec.expiresAtMs = nowMs + (ttlSec * 1000)
   redis.call('SET', KEYS[1], cjson.encode(rec), 'EX', ttlSec)
-  return 'ROTATED'
+  return {'ROTATED', seed}
 end
 
 local retired = rec.retiredHashes or {}
+if retired[1] == provided and rec.rotationSeed and nowMs - rec.updatedAtMs <= graceMs then
+  return {'GRACE', rec.rotationSeed}
+end
 for i = 1, #retired do
   if retired[i] == provided then
     redis.call('DEL', KEYS[1])
-    return 'REUSED'
+    return {'REUSED', ''}
   end
 end
 
-return 'INVALID'
+return {'INVALID', ''}
 `;
 
 export function generateRefreshToken(): string {
   return crypto.randomBytes(32).toString('base64url');
 }
 
+/**
+ * 256-bit successor derived from the raw token and a random per-rotation seed, so a repeated request
+ * can be answered with the same successor while Redis still stores no raw token.
+ */
+function deriveNextToken(rawToken: string, seed: string): string {
+  return crypto.createHmac('sha256', rawToken).update(seed).digest('base64url');
+}
+
+/**
+ * Cookies are scoped to one session, so two chats open in the same browser never overwrite or clear
+ * each other's refresh token.
+ */
+function refreshCookiePath(sessionId: string): string {
+  return `${REFRESH_COOKIE_PATH}/${sessionId.toLowerCase()}`;
+}
+
 export function buildRefreshCookieHeader(
   token: string,
+  sessionId: string,
   opts: { maxAgeSec?: number; secure?: boolean } = {},
 ): string {
   const maxAge = opts.maxAgeSec ?? REFRESH_TTL_SEC;
@@ -77,19 +113,22 @@ export function buildRefreshCookieHeader(
     'HttpOnly',
     ...(opts.secure === false ? [] : ['Secure']),
     'SameSite=None',
-    `Path=${REFRESH_COOKIE_PATH}`,
+    `Path=${refreshCookiePath(sessionId)}`,
     `Max-Age=${maxAge}`,
   ];
   return parts.join('; ');
 }
 
-export function buildClearRefreshCookieHeader(opts: { secure?: boolean } = {}): string {
+export function buildClearRefreshCookieHeader(
+  sessionId: string,
+  opts: { secure?: boolean } = {},
+): string {
   const parts = [
     `${REFRESH_COOKIE_NAME}=`,
     'HttpOnly',
     ...(opts.secure === false ? [] : ['Secure']),
     'SameSite=None',
-    `Path=${REFRESH_COOKIE_PATH}`,
+    `Path=${refreshCookiePath(sessionId)}`,
     'Max-Age=0',
   ];
   return parts.join('; ');
@@ -167,20 +206,27 @@ export class RefreshTokenStore {
       }
     }
 
+    this.fallbackMemory.delete(key);
     this.fallbackMemory.set(key, record);
+    if (this.fallbackMemory.size > MAX_FALLBACK_RECORDS) {
+      const oldestKey = this.fallbackMemory.keys().next().value;
+      if (oldestKey !== undefined) this.fallbackMemory.delete(oldestKey);
+    }
     return rawToken;
   }
 
   async rotate(sessionId: string, providedToken: string): Promise<RefreshRotateOutcome> {
     const providedHash = sha256Hex(providedToken);
-    const nextToken = generateRefreshToken();
+    const seed = crypto.randomBytes(32).toString('base64url');
+    const nextToken = deriveNextToken(providedToken, seed);
     const nextHash = sha256Hex(nextToken);
     const nowMs = this.clock.now().getTime();
     const key = this.keyFor(sessionId);
 
+    let redisFailed = false;
     if (this.redis) {
       try {
-        const res = await this.redis.eval(
+        const res = (await this.redis.eval(
           ROTATE_LUA,
           1,
           key,
@@ -189,15 +235,19 @@ export class RefreshTokenStore {
           String(this.ttlSec),
           String(nowMs),
           String(MAX_RETIRED_HASHES),
-        );
-        if (res === 'ROTATED') {
-          return { status: 'rotated', newToken: nextToken };
+          seed,
+          String(REFRESH_REUSE_GRACE_MS),
+        )) as [string, string];
+        const [status, storedSeed] = res;
+        if (status === 'ROTATED' || status === 'GRACE') {
+          return { status: 'rotated', newToken: deriveNextToken(providedToken, storedSeed) };
         }
-        if (res === 'REUSED') {
+        if (status === 'REUSED') {
           return { status: 'reused' };
         }
-        return { status: 'invalid' };
+        // Not in Redis: it may have been issued to memory while Redis was down, so check there too
       } catch (err) {
+        redisFailed = true;
         this.logger?.warn(
           { errName: err instanceof Error ? err.name : 'RedisError' },
           'Redis unavailable while rotating refresh token; checking memory store',
@@ -208,7 +258,8 @@ export class RefreshTokenStore {
     const existing = this.fallbackMemory.get(key);
     if (!existing || existing.expiresAtMs <= nowMs) {
       this.fallbackMemory.delete(key);
-      return { status: 'invalid' };
+      // The session may still be valid in Redis: say "try again", not "logged out"
+      return { status: redisFailed ? 'unavailable' : 'invalid' };
     }
 
     const providedBuf = Buffer.from(providedHash, 'hex');
@@ -219,9 +270,23 @@ export class RefreshTokenStore {
         MAX_RETIRED_HASHES,
       );
       existing.activeHash = nextHash;
+      existing.rotationSeed = seed;
       existing.updatedAtMs = nowMs;
       existing.expiresAtMs = nowMs + this.ttlSec * 1000;
       return { status: 'rotated', newToken: nextToken };
+    }
+
+    const lastRetired = existing.retiredHashes[0];
+    if (
+      lastRetired !== undefined &&
+      existing.rotationSeed !== undefined &&
+      nowMs - existing.updatedAtMs <= REFRESH_REUSE_GRACE_MS &&
+      constantTimeEqual(providedBuf, Buffer.from(lastRetired, 'hex'))
+    ) {
+      return {
+        status: 'rotated',
+        newToken: deriveNextToken(providedToken, existing.rotationSeed),
+      };
     }
 
     for (const retired of existing.retiredHashes) {

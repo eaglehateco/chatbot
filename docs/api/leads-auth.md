@@ -14,9 +14,10 @@ Tất cả phản hồi lỗi tuân theo định dạng chuẩn:
 
 ## 1. Quy ước Bảo mật & CORS
 
-- **Kiểm tra Origin chặt:** so khớp chính xác `scheme + host + port` với `sites.allowed_origins` (không dùng `includes`/`startsWith`, không dùng `*`). Luôn trả `Vary: Origin`, `Access-Control-Allow-Origin: <origin đã duyệt>`, `Access-Control-Allow-Credentials: true`.
+- **Kiểm tra Origin chặt:** so khớp chính xác `scheme + host + port` với `sites.allowed_origins` (không dùng `includes`/`startsWith`, không dùng `*`). Luôn trả `Vary: Origin`, `Access-Control-Allow-Origin: <origin đã duyệt>`, `Access-Control-Allow-Credentials: true`, `Access-Control-Expose-Headers: Retry-After, X-Trace-Id`.
+- **Phản hồi lỗi cũng có CORS:** hook `onRequest` đặt header cho mọi yêu cầu `/v1/*` có `Origin` thuộc một site đã khai báo (kể cả site đang tắt), nên widget đọc được `TOKEN_EXPIRED`, `SITE_DISABLED`, `429`. Header này chỉ cho phép _đọc_ phản hồi; quyền truy cập vẫn do `SiteGuard`/`JwtGuard` quyết định. Endpoint ghi thẳng vào `reply.raw` (SSE ở T09) phải tự chép `reply.getHeaders()` sang.
 - **Chống liệt kê site key:** `X-Site-Key` sai, thiếu `Origin`, hoặc `Origin` không hợp lệ đều trả cùng mã `403 ORIGIN_NOT_ALLOWED` và cùng thông báo. Site bị tắt (`is_active = false`) trả `403 SITE_DISABLED` (cache 30 giây).
-- **Cookie làm mới (`chatbox_rt`):** `HttpOnly; Secure; SameSite=None; Path=/v1/sessions; Max-Age=86400`. Vì widget chạy cross-site, bắt buộc `SameSite=None; Secure` (yêu cầu HTTPS trên staging/production; trên localhost có thể thử với HTTPS hoặc đặt `COOKIE_SECURE=false` khi phát triển cục bộ).
+- **Cookie làm mới (`chatbox_rt`):** `HttpOnly; Secure; SameSite=None; Path=/v1/sessions/<session_id>; Max-Age=86400`. `Path` theo từng phiên để hai cuộc chat trong cùng trình duyệt không đè cookie của nhau. Vì widget chạy cross-site, bắt buộc `SameSite=None; Secure` (yêu cầu HTTPS trên staging/production; trên localhost có thể thử với HTTPS hoặc đặt `COOKIE_SECURE=false` khi phát triển cục bộ).
 
 ## 2. Chi tiết từng Endpoint
 
@@ -62,7 +63,7 @@ Tất cả phản hồi lỗi tuân theo định dạng chuẩn:
 }
 ```
 
-- **Phản hồi `201 Created`** (kèm `Set-Cookie: chatbox_rt=...; HttpOnly; Secure; SameSite=None; Path=/v1/sessions; Max-Age=86400`):
+- **Phản hồi `201 Created`** (kèm `Set-Cookie: chatbox_rt=...; HttpOnly; Secure; SameSite=None; Path=/v1/sessions/<session_id>; Max-Age=86400`):
 
 ```json
 {
@@ -74,9 +75,13 @@ Tất cả phản hồi lỗi tuân theo định dạng chuẩn:
 }
 ```
 
+- **Nhận diện khách:** SĐT quyết định khách là ai. SĐT khớp khách A còn email khớp khách B, hoặc email khớp khách B nhưng B đã có SĐT khác: không gộp, dùng/tạo khách theo SĐT và gắn cờ `profile._conflict_email = true`; bản ghi của B không đổi.
+
 ### 2.3 `POST /v1/sessions/:id/token`
 
 - **Xác thực:** Cookie `chatbox_rt` (xoay vòng mỗi lần gọi; dùng lại token cũ sẽ thu hồi toàn bộ phiên trong DB và trả `401 TOKEN_INVALID`).
+- **Ân hạn 10 giây:** token vừa bị thay ở lần xoay gần nhất, nếu gửi lại trong 10 giây (hai tab, hoặc gửi lại do mất phản hồi), nhận đúng cookie kế tiếp đã cấp thay vì bị coi là đánh cắp. Token cũ hơn, hoặc quá 10 giây, vẫn thu hồi phiên.
+- **Mất Redis:** trả `503 INTERNAL` và giữ nguyên cookie; widget nên thử lại, không quay về form.
 - **Phản hồi `200 OK`** (kèm `Set-Cookie` token làm mới mới):
 
 ```json
@@ -131,6 +136,7 @@ Tất cả phản hồi lỗi tuân theo định dạng chuẩn:
 | `403` | `SITE_DISABLED`       | Site đang tắt (`is_active = false`)                                                   |
 | `403` | `FORBIDDEN`           | JWT phiên A gọi sang phiên B (IDOR) hoặc sai site                                     |
 | `429` | `RATE_LIMITED`        | Vượt ngưỡng tốc độ (kèm header `Retry-After`)                                         |
+| `503` | `INTERNAL`            | Làm mới token khi Redis tạm mất kết nối (giữ cookie, thử lại sau)                     |
 | `501` | `NOT_IMPLEMENTED`     | `POST /v1/sessions/:id/feedback` chờ duyệt migration bảng `message_feedback`          |
 
 ## 4. Đặc tả OpenAPI 3.1 (rút gọn cho 5 endpoint T06)
@@ -216,6 +222,8 @@ paths:
           description: Cấp access_token mới và xoay vòng cookie chatbox_rt
         '401':
           description: TOKEN_INVALID hoặc TOKEN_EXPIRED (dùng lại token cũ sẽ thu hồi phiên)
+        '503':
+          description: INTERNAL (Redis tạm mất kết nối, thử lại sau)
   /v1/sessions/{id}/messages:
     get:
       summary: Lấy lịch sử tin nhắn của phiên hiện tại (phân trang)

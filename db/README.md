@@ -43,9 +43,9 @@ pnpm test
 pnpm --filter @app/db explain
 ```
 
-## 3. Phân quyền 4 role (`0002_roles_grants.sql`)
+## 3. Phân quyền 4 role (`0002_roles_grants.sql`, `0003_fk_check_grants.sql`)
 
 - `app_chat` (API chat): đọc dữ liệu dự án + `knowledge_chunks`, ghi `customers`/`chat_*`/`handoff_tickets`/`outbox_events`, `INSERT` `audit_logs`. **Không** có quyền trên `meta_page_credentials` và không `SELECT` `audit_logs`.
 - `app_worker` (Worker + API `meta` webhook): đọc/ghi `outbox_events`, `knowledge_chunks`, `notification_deliveries`, `meta_*`, `handoff_tickets`, `staff_members`; `UPDATE (ends_at)` trên `staff_shifts`; `UPDATE (lead_status)` trên `customers`; `UPDATE (summary, summary_updated_at)` trên `chat_sessions`; `DELETE` bảng dọn dẹp (`outbox_events`, `meta_webhook_events`).
-- `app_admin` (Import / Migrate / Seed): quản lý nhóm B, `sites`, `ai_prompts`, `staff_*`. **Không** đọc `chat_messages` và `meta_page_credentials`.
+- `app_admin` (Import / Migrate / Seed): quản lý nhóm B, `sites`, `ai_prompts`, `staff_*`. **Không** đọc nội dung `chat_messages` (chỉ có quyền trên cột `id` để Postgres kiểm tra khóa ngoại) và không đọc `meta_page_credentials`.
 - `app_report` (BI / Báo cáo): chỉ `SELECT` 3 view `v_lead_overview`, `v_unanswered_questions`, `v_units_available` (không đọc trực tiếp bảng chứa PII).

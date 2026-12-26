@@ -3,6 +3,7 @@ import { AppError } from '@app/shared-types';
 import {
   buildClearRefreshCookieHeader,
   buildRefreshCookieHeader,
+  REFRESH_REUSE_GRACE_MS,
   JwtService,
   parseCookieHeader,
   RefreshTokenStore,
@@ -146,6 +147,19 @@ describe('JwtService (HS256 + key rotation + alg:none rejection)', () => {
     });
     expect(svc.verify(old.token).sub).toBe('c');
   });
+
+  it('JWT_VERIFY_KEYS sai định dạng -> báo lỗi rõ và không lộ khóa', () => {
+    for (const raw of ['{"k1":SECRETVALUE', '["SECRETVALUE"]', '{"k1":"SECRETVALUE"}']) {
+      let message = '';
+      try {
+        JwtService.fromEnv({ JWT_SIGNING_KEY: KEY_NEW, JWT_VERIFY_KEYS: raw });
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain('JWT_VERIFY_KEYS');
+      expect(message).not.toContain('SECRETVALUE');
+    }
+  });
 });
 
 describe('Origin matching & Cookie helpers', () => {
@@ -164,15 +178,15 @@ describe('Origin matching & Cookie helpers', () => {
     expect(isOriginAllowed('http://localhost:5174', allowed)).toBe(false);
   });
 
-  it('tạo cookie HttpOnly; Secure; SameSite=None; Path=/v1/sessions và parse đúng', () => {
-    const setCookie = buildRefreshCookieHeader('tok_abc_123');
+  it('tạo cookie HttpOnly; Secure; SameSite=None; Path theo phiên và parse đúng', () => {
+    const setCookie = buildRefreshCookieHeader('tok_abc_123', 'sess-1');
     expect(setCookie).toContain('chatbox_rt=tok_abc_123');
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('Secure');
     expect(setCookie).toContain('SameSite=None');
-    expect(setCookie).toContain('Path=/v1/sessions');
+    expect(setCookie).toContain('Path=/v1/sessions/sess-1;');
 
-    expect(buildClearRefreshCookieHeader()).toContain('Max-Age=0');
+    expect(buildClearRefreshCookieHeader('sess-1')).toContain('Max-Age=0');
     expect(parseCookieHeader('foo=bar; chatbox_rt=tok_abc_123; other=1')).toBe('tok_abc_123');
     expect(parseCookieHeader('foo=bar')).toBeNull();
   });
@@ -212,7 +226,11 @@ describe('Trusted proxy IP extraction & memory RefreshTokenStore / RateLimiter',
     const r1 = await store.rotate('sess-1', t1);
     expect(r1.status).toBe('rotated');
 
-    // Reusing t1 triggers reused and deletes session token
+    // Within the grace window a concurrent refresh gets the same successor
+    expect(await store.rotate('sess-1', t1)).toEqual(r1);
+
+    // After it, reusing t1 triggers reused and deletes session token
+    clock.advance(REFRESH_REUSE_GRACE_MS + 1);
     const rReuse = await store.rotate('sess-1', t1);
     expect(rReuse.status).toBe('reused');
 
@@ -341,10 +359,10 @@ describe('TurnstileCaptchaVerifier & Lead request schema validation', () => {
 
 describe('Additional edge cases: inactive session > 24h & messages ticket_no mapping', () => {
   it('xác nhận buildRefreshCookieHeader hỗ trợ secure=false cho localhost khi cấu hình', () => {
-    const devCookie = buildRefreshCookieHeader('tok_dev', { secure: false });
+    const devCookie = buildRefreshCookieHeader('tok_dev', 'sess-1', { secure: false });
     expect(devCookie).toContain('HttpOnly');
     expect(devCookie).not.toContain('Secure');
     expect(devCookie).toContain('SameSite=None');
-    expect(buildClearRefreshCookieHeader({ secure: false })).not.toContain('Secure');
+    expect(buildClearRefreshCookieHeader('sess-1', { secure: false })).not.toContain('Secure');
   });
 });

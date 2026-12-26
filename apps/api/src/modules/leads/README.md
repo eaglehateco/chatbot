@@ -2,7 +2,7 @@
 
 Module xử lý đăng ký khách (lead gate), cấp/xoay vòng JWT + refresh cookie, đọc lịch sử tin nhắn phiên và tiếp nhận feedback (tạm trả `501 NOT_IMPLEMENTED`).
 
-> **Lưu ý khi thử trên `localhost`:** Cookie làm mới mặc định có cờ `HttpOnly; Secure; SameSite=None; Path=/v1/sessions` để hoạt động cross-site qua HTTPS. Khi thử trên HTTP `http://127.0.0.1:3000` bằng `curl`, dùng cờ `-c cookies.txt -b cookies.txt` (hoặc đặt `COOKIE_SECURE=false` trong `.env.local` khi chạy trình duyệt HTTP cục bộ — không bao giờ tắt `Secure` ở staging/production).
+> **Lưu ý khi thử trên `localhost`:** Cookie làm mới mặc định có cờ `HttpOnly; Secure; SameSite=None; Path=/v1/sessions/<session_id>` để hoạt động cross-site qua HTTPS. Khi thử trên HTTP `http://127.0.0.1:3000` bằng `curl`, dùng cờ `-c cookies.txt -b cookies.txt` (hoặc đặt `COOKIE_SECURE=false` trong `.env.local` khi chạy trình duyệt HTTP cục bộ — không bao giờ tắt `Secure` ở staging/production).
 
 ## Danh sách lệnh `curl` thử nhanh (sau khi chạy `pnpm seed` và API ở cổng 3000)
 

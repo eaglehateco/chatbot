@@ -57,6 +57,14 @@ export function parseTrustedProxies(raw: string | undefined): TrustedProxyRule[]
   return rules;
 }
 
+/** Entries `parseTrustedProxies` cannot use, so a typo stops startup instead of being ignored. */
+export function findInvalidTrustedProxies(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && parseTrustedProxies(part).length === 0);
+}
+
 export function isTrustedProxy(rawIp: string, rules: readonly TrustedProxyRule[]): boolean {
   if (rules.length === 0) return false;
   const ip = normalizeIp(rawIp);

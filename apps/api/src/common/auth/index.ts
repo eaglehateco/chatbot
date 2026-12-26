@@ -10,6 +10,7 @@ export { SecurityPgDb } from './pg-db';
 export {
   REFRESH_COOKIE_NAME,
   REFRESH_COOKIE_PATH,
+  REFRESH_REUSE_GRACE_MS,
   REFRESH_TTL_SEC,
   RefreshTokenStore,
   buildClearRefreshCookieHeader,
