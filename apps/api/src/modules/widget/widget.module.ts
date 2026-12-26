@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
+import { SecurityCommonModule } from '../../common/auth';
+import { WidgetController } from './widget.controller';
 
-// Skeleton module created by T00. Implemented by T06.
-@Module({})
+@Module({
+  imports: [SecurityCommonModule],
+  controllers: [WidgetController],
+})
 export class WidgetModule {}
