@@ -13,6 +13,8 @@ import {
 const TEMPLATE_DB = 'chatbox_test_template';
 const E2E_DB = 'chatbox_e2e';
 const CLONE_MAX_ATTEMPTS = 6;
+/** Serializes bootstrap, template migration and cloning. Same key as db/scripts/bootstrap.ts. */
+const INFRA_LOCK_KEY = 'chatbox_test_template_setup';
 
 export interface TestDbHandle {
   dbName: string;
@@ -54,7 +56,7 @@ export async function globalSetup(): Promise<void> {
   const lockClient = new Client({ connectionString: env.localPgSuperuserUrl });
   await lockClient.connect();
   try {
-    await lockClient.query(`SELECT pg_advisory_lock(hashtext('chatbox_test_template_setup'))`);
+    await lockClient.query('SELECT pg_advisory_lock(hashtext($1))', [INFRA_LOCK_KEY]);
 
     const exists = await lockClient.query<{ datname: string }>(
       'SELECT datname FROM pg_database WHERE datname = $1',
@@ -87,7 +89,7 @@ export async function globalSetup(): Promise<void> {
     await terminateConnections(lockClient, TEMPLATE_DB);
   } finally {
     await lockClient
-      .query(`SELECT pg_advisory_unlock(hashtext('chatbox_test_template_setup'))`)
+      .query('SELECT pg_advisory_unlock(hashtext($1))', [INFRA_LOCK_KEY])
       .catch(() => undefined);
     await lockClient.end().catch(() => undefined);
   }
@@ -109,6 +111,9 @@ async function cloneDatabase(
   await adminClient.connect();
 
   try {
+    // Cloning terminates template connections, so it must not overlap a running migration/bootstrap
+    await adminClient.query('SELECT pg_advisory_lock(hashtext($1))', [INFRA_LOCK_KEY]);
+
     if (dropIfExists) {
       await terminateConnections(adminClient, targetDbName);
       await adminClient.query(`DROP DATABASE IF EXISTS "${targetDbName}"`);

@@ -4,7 +4,8 @@ import { loadEnvLocal } from './bootstrap';
 
 const TEST_DB_PREFIX = 'chatbox_test_';
 const TEMPLATE_DB = 'chatbox_test_template';
-const REDIS_TEST_KEY_PATTERN = 'chatbox:test:*';
+const REDIS_TEST_KEY_PREFIX = 'chatbox:test:';
+const REDIS_TEST_KEY_PATTERN = `${REDIS_TEST_KEY_PREFIX}*`;
 const VALID_IDENT_REGEX = /^[a-z_][a-z0-9_]*$/;
 
 function parseRedisDbIndex(rawUrl: string): number {
@@ -17,8 +18,40 @@ function parseRedisDbIndex(rawUrl: string): number {
   return Number.parseInt(trimmed, 10);
 }
 
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM = the process exists but belongs to another user
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Names look like `<prefix><pid>_<rand>`; other names carry no owner and are treated as orphans. */
+function belongsToLiveProcess(name: string, prefix: string): boolean {
+  const match = /^(\d+)_/.exec(name.slice(prefix.length));
+  return match?.[1] !== undefined && isProcessAlive(Number.parseInt(match[1], 10));
+}
+
+const CONNECTION_CHECK_ATTEMPTS = 10;
+
+/** Backends can outlive a closed client briefly, so wait a little before calling a DB "in use". */
+async function hasActiveConnections(client: Client, dbName: string): Promise<boolean> {
+  for (let attempt = 1; attempt <= CONNECTION_CHECK_ATTEMPTS; attempt += 1) {
+    const res = await client.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1 LIMIT 1', [
+      dbName,
+    ]);
+    if (res.rows.length === 0) return false;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return true;
+}
+
 export interface CleanTestResult {
   droppedDatabases: string[];
+  /** Test DBs left alone because a running test process still owns or uses them */
+  skippedDatabases: string[];
   deletedRedisKeys: number;
 }
 
@@ -52,6 +85,7 @@ export async function runCleanTest(
 
   // 1. Drop orphan chatbox_test_* databases (never touch template or chatbox_dev)
   const droppedDatabases: string[] = [];
+  const skippedDatabases: string[] = [];
   const client = new Client({ connectionString: superuserUrl });
   await client.connect();
   try {
@@ -70,12 +104,14 @@ export async function runCleanTest(
       ) {
         continue;
       }
-      await client.query(
-        `SELECT pg_terminate_backend(pid)
-         FROM pg_stat_activity
-         WHERE datname = $1 AND pid <> pg_backend_pid()`,
-        [name],
-      );
+      if (
+        belongsToLiveProcess(name, TEST_DB_PREFIX) ||
+        (await hasActiveConnections(client, name))
+      ) {
+        skippedDatabases.push(name);
+        log(`[SKIP] Test DB still in use: ${name}`);
+        continue;
+      }
       await client.query(`DROP DATABASE IF EXISTS "${name}"`);
       droppedDatabases.push(name);
       log(`[OK] Dropped orphan test DB: ${name}`);
@@ -104,8 +140,9 @@ export async function runCleanTest(
         200,
       );
       cursor = nextCursor;
-      if (keys.length > 0) {
-        const deleted = await redis.del(...keys);
+      const orphanKeys = keys.filter((key) => !belongsToLiveProcess(key, REDIS_TEST_KEY_PREFIX));
+      if (orphanKeys.length > 0) {
+        const deleted = await redis.del(...orphanKeys);
         deletedRedisKeys += deleted;
       }
     } while (cursor !== '0');
@@ -118,7 +155,7 @@ export async function runCleanTest(
     });
   }
 
-  return { droppedDatabases, deletedRedisKeys };
+  return { droppedDatabases, skippedDatabases, deletedRedisKeys };
 }
 
 async function main(): Promise<void> {

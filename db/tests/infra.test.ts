@@ -31,6 +31,27 @@ describe.skipIf(skipInUnitOnlyCi)('Local Postgres/Redis test-infra & bootstrap g
     expect(second.rolesCreated).toEqual([]);
   });
 
+  it('nhiều infra:bootstrap chạy đồng thời không lỗi "tuple concurrently updated"', async () => {
+    const runs = Array.from({ length: 6 }, () => runBootstrap(process.env, { silent: true }));
+    await expect(Promise.all(runs)).resolves.toHaveLength(6);
+  }, 30_000);
+
+  it('infra:clean-test không đụng DB và khóa Redis của tiến trình test đang chạy', async () => {
+    const live = await createTestDb();
+    const liveRedis = await createTestRedis();
+    try {
+      await liveRedis.client.set(liveRedis.key('k'), 'v', 'EX', 60);
+      const res = await runCleanTest(process.env, { silent: true });
+      expect(res.skippedDatabases).toContain(live.dbName);
+      expect(res.droppedDatabases).not.toContain(live.dbName);
+      await expect(live.pool.query('SELECT 1')).resolves.toBeDefined();
+      expect(await liveRedis.client.get(liveRedis.key('k'))).toBe('v');
+    } finally {
+      await liveRedis.cleanup();
+      await live.drop();
+    }
+  }, 20_000);
+
   it('từ chối role trùng tên không có COMMENT chatbox và không sửa role đó', async () => {
     const env = loadTestInfraEnv();
     const conflictRole = `chatbox_conflict_${crypto.randomBytes(3).toString('hex')}`;

@@ -81,6 +81,12 @@ export interface BootstrapResult {
   extensionsEnsured: string[];
 }
 
+/**
+ * Same advisory lock key as `@app/test-infra` (postgres.ts). ALTER ROLE is cluster-wide, so two
+ * concurrent bootstraps would otherwise fail with "tuple concurrently updated".
+ */
+const INFRA_LOCK_KEY = 'chatbox_test_template_setup';
+
 export async function runBootstrap(
   env: NodeJS.ProcessEnv = process.env,
   options: BootstrapOptions = {},
@@ -127,6 +133,9 @@ export async function runBootstrap(
   const adminClient = new Client({ connectionString: superuserUrl });
   await adminClient.connect();
   try {
+    // Held until adminClient disconnects, i.e. also while extensions are being ensured below
+    await adminClient.query('SELECT pg_advisory_lock(hashtext($1))', [INFRA_LOCK_KEY]);
+
     // (a) Verify required OS-level extensions exist in pg_available_extensions BEFORE modifying anything
     const extAvail = await adminClient.query<{ name: string }>(
       'SELECT name FROM pg_available_extensions WHERE name = ANY($1::text[])',
@@ -197,26 +206,28 @@ export async function runBootstrap(
         await adminClient.query(`GRANT CONNECT ON DATABASE ${dbIdent} TO ${quoteIdent(r.role)}`);
       }
     }
+
+    // (d) Connect to each target DB to ensure extensions and schema ownership
+    for (const dbName of databases) {
+      const dbClient = new Client({
+        connectionString: withDatabase(superuserUrl as string, dbName),
+      });
+      await dbClient.connect();
+      try {
+        for (const ext of REQUIRED_EXTENSIONS) {
+          await dbClient.query(`CREATE EXTENSION IF NOT EXISTS ${quoteIdent(ext)}`);
+          result.extensionsEnsured.push(`${dbName}.${ext}`);
+        }
+        if (roles.some((r) => r.role === 'app_admin')) {
+          await dbClient.query('ALTER SCHEMA public OWNER TO "app_admin"');
+        }
+        log(`[OK] Extensions ensured in ${dbName}: ${REQUIRED_EXTENSIONS.join(', ')}`);
+      } finally {
+        await dbClient.end();
+      }
+    }
   } finally {
     await adminClient.end();
-  }
-
-  // (d) Connect to each target DB to ensure extensions and schema ownership
-  for (const dbName of databases) {
-    const dbClient = new Client({ connectionString: withDatabase(superuserUrl as string, dbName) });
-    await dbClient.connect();
-    try {
-      for (const ext of REQUIRED_EXTENSIONS) {
-        await dbClient.query(`CREATE EXTENSION IF NOT EXISTS ${quoteIdent(ext)}`);
-        result.extensionsEnsured.push(`${dbName}.${ext}`);
-      }
-      if (roles.some((r) => r.role === 'app_admin')) {
-        await dbClient.query('ALTER SCHEMA public OWNER TO "app_admin"');
-      }
-      log(`[OK] Extensions ensured in ${dbName}: ${REQUIRED_EXTENSIONS.join(', ')}`);
-    } finally {
-      await dbClient.end();
-    }
   }
 
   return result;

@@ -24,7 +24,8 @@ export async function createTestRedis(options?: {
   const devUrl = options?.devRedisUrl ?? env.devRedisUrl;
   assertSafeTestRedisUrl(testUrl, devUrl);
 
-  const rand = crypto.randomBytes(4).toString('hex');
+  // The pid lets infra:clean-test recognise keys that belong to a test run still in progress
+  const rand = `${process.pid}_${crypto.randomBytes(4).toString('hex')}`;
   const prefix = `${REDIS_KEY_PREFIX}test:${rand}:`;
 
   const client = new Redis(testUrl, {
