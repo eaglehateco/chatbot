@@ -8,11 +8,15 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:live-llm": "vitest run src/__tests__/live-llm.contract.test.ts"
   },
   "dependencies": {
+    "@app/core-utils": "workspace:*",
     "@app/shared-types": "workspace:*",
-    "@app/core-utils": "workspace:*"
+    "zod": "^3.24.1"
   }
 }

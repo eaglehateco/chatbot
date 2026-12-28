@@ -7,9 +7,19 @@ export interface ToolDef {
   parameters: Record<string, unknown>;
 }
 
+export interface LLMToolCall {
+  id: string;
+  name: string;
+  args: unknown;
+  /** Opaque provider token (e.g. Gemini thoughtSignature); send it back unchanged in the history */
+  providerSignature?: string | undefined;
+}
+
 export interface LLMMessage {
   role: 'user' | 'assistant' | 'tool';
   content: string;
+  /** Assistant turns only: the tool calls the model made, copied from `LLMResult.toolCalls` */
+  toolCalls?: LLMToolCall[] | undefined;
   toolCallId?: string | undefined;
   toolName?: string | undefined;
 }
@@ -27,7 +37,7 @@ export interface LLMRequest {
 
 export interface LLMResult {
   text?: string | undefined;
-  toolCalls?: { id: string; name: string; args: unknown }[] | undefined;
+  toolCalls?: LLMToolCall[] | undefined;
   usage: Usage;
   model: string;
   provider: string;
