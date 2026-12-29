@@ -54,12 +54,12 @@ describe.skipIf(skipInUnitOnlyCi)(
       });
       expect(rerun).toHaveLength(0);
 
-      // Test down 4 steps (0005, 0004, 0003, 0002) then up again on this isolated test DB
+      // Test down 5 steps (0006, 0005, 0004, 0003, 0002) then up again on this isolated test DB
       await runMigrations({
         databaseUrl: db.adminUrl,
         dir: migrationsDir,
         direction: 'down',
-        count: 4,
+        count: 5,
         migrationsTable: 'pgmigrations',
         verbose: false,
         log: () => undefined,
@@ -72,7 +72,7 @@ describe.skipIf(skipInUnitOnlyCi)(
         verbose: false,
         log: () => undefined,
       });
-      expect(reapplied).toHaveLength(4);
+      expect(reapplied).toHaveLength(5);
     });
 
     it('hàm immutable_unaccent bỏ dấu tiếng Việt chính xác', async () => {

@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import {
   DEFAULT_META_GRAPH_BASE_URL,
+  DEFAULT_ZALO_BOT_BASE_URL,
   MESSENGER_MIN_REMAINING_MIN,
   MESSENGER_WINDOW_HOURS,
 } from '@app/shared-types';
@@ -64,6 +65,14 @@ const EncryptionKeysSchema = z
     return result;
   });
 
+/** `NAME=` in .env.local means "not set" */
+function optionalEnv<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    schema.optional(),
+  );
+}
+
 const WorkerEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
@@ -90,6 +99,12 @@ const WorkerEnvSchema = z
     META_PAGE_ID: z.string().min(1).optional(),
     META_GRAPH_VERSION: z.string().min(1).optional(),
     META_GRAPH_BASE_URL: z.string().url().default(DEFAULT_META_GRAPH_BASE_URL),
+    ZALO_BOT_TOKEN: optionalEnv(z.string().trim().min(1)),
+    ZALO_WEBHOOK_SECRET: optionalEnv(z.string().trim().min(16).max(256)),
+    ZALO_BOT_BASE_URL: z.string().url().default(DEFAULT_ZALO_BOT_BASE_URL),
+    /** Messenger channel in `webhook` mode: the outside system that relays tickets */
+    MESSENGER_FORWARD_WEBHOOK_URL: optionalEnv(z.string().trim().url()),
+    MESSENGER_FORWARD_WEBHOOK_SECRET: optionalEnv(z.string().trim().min(16)),
     SMTP_URL: z.string().url().optional(),
 
     MESSENGER_WINDOW_HOURS: z.coerce.number().int().positive().default(MESSENGER_WINDOW_HOURS),
@@ -120,6 +135,28 @@ const WorkerEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['META_GRAPH_BASE_URL'],
         message: `Must equal ${DEFAULT_META_GRAPH_BASE_URL} in production`,
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.ZALO_BOT_BASE_URL !== DEFAULT_ZALO_BOT_BASE_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ZALO_BOT_BASE_URL'],
+        message: `Must equal ${DEFAULT_ZALO_BOT_BASE_URL} in production`,
+      });
+    }
+    const forwardUrl = data.MESSENGER_FORWARD_WEBHOOK_URL;
+    if (forwardUrl && !data.MESSENGER_FORWARD_WEBHOOK_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MESSENGER_FORWARD_WEBHOOK_SECRET'],
+        message: 'Required when MESSENGER_FORWARD_WEBHOOK_URL is set (it signs customer data)',
+      });
+    }
+    if (data.NODE_ENV === 'production' && forwardUrl && !forwardUrl.startsWith('https://')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MESSENGER_FORWARD_WEBHOOK_URL'],
+        message: 'Must use https in production',
       });
     }
   });

@@ -1,5 +1,7 @@
 # T11 - Worker: gửi thông báo Messenger, leo thang, nhắc gia hạn cửa sổ 24 giờ, kênh dự phòng
 
+> **Trạng thái 29/12/2026:** mục 2.1 `handoff.notify` đã làm cho Messenger và Zalo Bot. **Còn lại:** leo thang, nhắc gia hạn 24 giờ, kiểm tra Page token, kênh dự phòng email/Telegram. Đọc `docs/handoff-channels.md` trước khi làm tiếp.
+
 **Vai trò:** Kỹ sư backend (xử lý nền, độ tin cậy).
 **Phụ thuộc:** T04 (outbox runner), T10 (`packages/handoff`, `packages/meta`), T02. Lưu ý: worker import các package này, **không** import `apps/api`.
 **Sở hữu:** `apps/worker/src/jobs/{notify,escalate,reminder,token-health}/`, `apps/worker/src/notifiers/`.

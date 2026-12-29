@@ -7,6 +7,7 @@ import { RetrievalModule } from './modules/retrieval/retrieval.module';
 import { LlmModule } from './modules/llm/llm.module';
 import { HandoffModule } from './modules/handoff/handoff.module';
 import { MetaModule } from './modules/meta/meta.module';
+import { ZaloModule } from './modules/zalo/zalo.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { HealthModule } from './modules/health/health.module';
 import type { HealthProbes } from './modules/health/health.probes';
@@ -26,6 +27,7 @@ export class AppModule {
         LlmModule,
         HandoffModule,
         MetaModule,
+        ZaloModule,
         ProfileModule,
       ],
     };

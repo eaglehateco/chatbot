@@ -1,5 +1,7 @@
 # T10 - Dịch vụ Handoff (ticket) và tích hợp Facebook Messenger (client, token Page, webhook, lệnh)
 
+> **Trạng thái 29/12/2026:** phần lõi đã làm (tạo/gộp ticket, gửi và nhận Messenger, lệnh nhân viên, thêm kênh Zalo Bot). **Còn lại:** `POST /v1/sessions/:id/handoff`, thử với Page thật. Đọc `docs/handoff-channels.md` trước khi làm tiếp.
+
 **Vai trò:** Kỹ sư backend (tích hợp bên thứ ba + nghiệp vụ).
 **Phụ thuộc:** T00, T01, T02.
 **Sở hữu:** `packages/handoff/`, `packages/meta/`, `apps/api/src/modules/{handoff,meta}/`.

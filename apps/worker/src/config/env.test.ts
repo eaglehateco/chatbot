@@ -52,4 +52,24 @@ describe('Worker loadConfig', () => {
     expect(err.message).not.toContain(secretPepper);
     expect(err.message).not.toContain(VALID_AES_KEY);
   });
+
+  it('biến Zalo để trống nghĩa là chưa cấu hình; secret quá ngắn bị từ chối', () => {
+    expect(
+      loadConfig(createValidWorkerEnv({ ZALO_BOT_TOKEN: '', ZALO_WEBHOOK_SECRET: ' ' }))
+        .ZALO_BOT_TOKEN,
+    ).toBe(undefined);
+    expect(() => loadConfig(createValidWorkerEnv({ ZALO_WEBHOOK_SECRET: 'ngan' }))).toThrow(
+      /ZALO_WEBHOOK_SECRET/,
+    );
+  });
+
+  it('webhook chuyển tiếp Messenger bắt buộc có secret, và https khi chạy production', () => {
+    const url = { MESSENGER_FORWARD_WEBHOOK_URL: 'http://n8n.test/hook' };
+    expect(() => loadConfig(createValidWorkerEnv(url))).toThrow(/MESSENGER_FORWARD_WEBHOOK_SECRET/);
+    const withSecret = { ...url, MESSENGER_FORWARD_WEBHOOK_SECRET: 's'.repeat(16) };
+    expect(() => loadConfig(createValidWorkerEnv(withSecret))).not.toThrow();
+    expect(() =>
+      loadConfig(createValidWorkerEnv({ ...withSecret, NODE_ENV: 'production' })),
+    ).toThrow(/https/);
+  });
 });

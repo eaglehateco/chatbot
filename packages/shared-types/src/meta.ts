@@ -1,3 +1,5 @@
+import type { NotificationChannel } from './channels';
+
 export type MessengerErrorCode =
   | 'TOKEN_INVALID'
   | 'WINDOW_CLOSED'
@@ -42,7 +44,7 @@ export interface MessengerClient {
 }
 
 export interface Notifier {
-  readonly channel: 'messenger' | 'email' | 'telegram';
+  readonly channel: NotificationChannel;
   send(
     to: { staffId: string; address: string },
     subject: string,

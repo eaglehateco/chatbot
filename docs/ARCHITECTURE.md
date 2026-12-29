@@ -25,6 +25,8 @@
                                             └───────────┘
 ```
 
+Kênh báo nhân viên bật/tắt theo từng site: Facebook Messenger (Send API hoặc webhook trung gian) và Zalo Bot. Worker gửi tin đi; API nhận lệnh nhân viên qua `/webhooks/meta` và `/webhooks/zalo`. Xem [handoff-channels.md](handoff-channels.md).
+
 ## 2. Cấu trúc phân tầng và quy tắc phụ thuộc
 
 ```text
@@ -49,6 +51,7 @@
          │@app/api │   (KHÔNG import    │@app/worker │
          └─────────┘    lẫn nhau)       └────────────┘
 
+  @app/zalo        -> cùng tầng và cùng quy tắc với @app/meta
   @app/widget      -> chỉ được phụ thuộc @app/shared-types
   @app/test-infra  -> CHỈ được dùng trong file test (*.test.ts / *.spec.ts)
 ```
@@ -57,7 +60,7 @@
 
 1. `@app/shared-types`: không phụ thuộc bất kỳ `@app/*` nào khác.
 2. `@app/core-utils`: chỉ phụ thuộc `@app/shared-types`.
-3. `@app/llm`, `@app/meta`, `@app/handoff`: chỉ phụ thuộc `@app/shared-types` và `@app/core-utils`; **cấm** import lẫn nhau. Điểm ghép nhiều package (ví dụ webhook dùng cả `meta` và `handoff`) đặt ở lớp bọc mỏng trong `apps/*`.
+3. `@app/llm`, `@app/meta`, `@app/zalo`, `@app/handoff`: chỉ phụ thuộc `@app/shared-types` và `@app/core-utils`; **cấm** import lẫn nhau. Điểm ghép nhiều package (ví dụ webhook dùng cả `meta` và `handoff`) đặt ở lớp bọc mỏng trong `apps/*`.
 4. `apps/api`, `apps/worker`, `apps/widget`: **cấm** import lẫn nhau (cả qua tên package lẫn đường dẫn tương đối).
 5. `apps/api/src/modules/*`: **cấm** import trực tiếp module anh em (`../<other-module>/*`); giao tiếp qua interface + `DI_TOKENS` trong `@app/shared-types`.
 6. `@app/test-infra`: **cấm** import trong mã chạy thật (`devDependencies` / file test only).

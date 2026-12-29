@@ -5,6 +5,7 @@ export {
   RATE_LIMIT_CHAT_SESSION_MIN,
   RATE_LIMIT_LEADS_IP,
   RATE_LIMIT_META_KEY,
+  RATE_LIMIT_WEBHOOK_IP_MIN,
   RateLimit,
   type RateLimitKeyScope,
   type RateLimitRule,

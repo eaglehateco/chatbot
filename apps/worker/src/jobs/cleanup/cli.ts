@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     const db = new PgDb(pool);
     const stats = await runCleanupJob(db, { now: () => new Date() }, logger);
     process.stdout.write(
-      `Cleanup complete: outbox_done_deleted=${stats.outboxDoneDeleted}, meta_webhooks_deleted=${stats.metaWebhooksDeleted}\n`,
+      `Cleanup complete: outbox_done_deleted=${stats.outboxDoneDeleted}, meta_webhooks_deleted=${stats.metaWebhooksDeleted}, zalo_webhooks_deleted=${stats.zaloWebhooksDeleted}\n`,
     );
   } finally {
     await pool.end();

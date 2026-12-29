@@ -180,7 +180,7 @@ Mỗi website nhúng chatbox là một bản ghi. Quyết định origin nào đ
 | project\_ids | uuid[] | NOT NULL DEFAULT '{}' | Các dự án mà website này được tư vấn |
 | llm\_config | jsonb | NOT NULL DEFAULT '{}' | Cấu hình LLM: provider chính, model, provider dự phòng, temperature, max\_output\_tokens |
 | prompt\_id | uuid | REFERENCES ai\_prompts(id) | Bộ prompt dùng cho site |
-| handoff\_config | jsonb | NOT NULL DEFAULT '{}' | Phút chờ nhận ticket trước khi leo thang, email dự phòng, giờ làm việc |
+| handoff\_config | jsonb | NOT NULL DEFAULT '{}' | Phút chờ nhận ticket trước khi leo thang, email dự phòng, giờ làm việc; `channels` = kênh nhận ticket bật/tắt (messenger, zalo\_bot) |
 | rate\_limit\_config | jsonb | NOT NULL DEFAULT '{}' | Giới hạn tin/phút, tin/phiên, token/ngày |
 | widget\_config | jsonb | NOT NULL DEFAULT '{}' | Màu sắc, logo, lời chào, vị trí nút chat |
 | is\_active | boolean | NOT NULL DEFAULT true | Tắt = widget ngừng hoạt động (công tắc khẩn cấp) |
@@ -470,6 +470,7 @@ Nhân viên trực. Nhận thông báo qua Facebook Messenger của Page. Lưu c
 | full\_name | text | NOT NULL | Họ tên nhân viên |
 | role | text | NOT NULL DEFAULT 'agent' CHECK (role IN ('agent','lead','admin')) | Vai trò: nhân viên, trưởng ca, quản trị |
 | messenger\_psid | text | UNIQUE | Page-scoped ID (PSID) của nhân viên với Page. Chỉ có hiệu lực với đúng Page này |
+| zalo\_chat\_id | text | UNIQUE | Id cuộc trò chuyện riêng của nhân viên với Zalo Bot (migration 0006) |
 | link\_code\_hash | bytea |  | SHA-256 của mã liên kết dùng một lần (không lưu mã rõ) |
 | link\_code\_expires\_at | timestamptz |  | Hạn mã liên kết (15 phút) |
 | last\_messenger\_interaction\_at | timestamptz |  | Lần cuối nhân viên nhắn tin hoặc bấm nút trong cuộc trò chuyện với Page |
@@ -538,7 +539,7 @@ Nhật ký từng lần gửi thông báo cho nhân viên, theo từng kênh (Me
 | id | uuid | PRIMARY KEY DEFAULT gen\_random\_uuid() | Khóa chính |
 | ticket\_id | uuid | NOT NULL REFERENCES handoff\_tickets(id) ON DELETE CASCADE | Ticket |
 | staff\_id | uuid | REFERENCES staff\_members(id) | Nhân viên nhận |
-| channel | text | NOT NULL CHECK (channel IN ('messenger','email','telegram')) | Kênh gửi |
+| channel | text | NOT NULL CHECK (channel IN ('messenger','zalo\_bot','email','telegram')) | Kênh gửi |
 | status | text | NOT NULL CHECK (status IN ('queued','sent','failed')) | Kết quả |
 | external\_msg\_id | text |  | Mã tin nhắn (message\_id) do Meta trả về |
 | error\_code | text |  | Mã lỗi |
@@ -577,6 +578,8 @@ Sự kiện webhook nhận từ Meta. Dùng để chống xử lý lặp (replay
 | received\_at | timestamptz | NOT NULL DEFAULT now() | Thời điểm nhận |
 
 * Chỉ mục: idx\_mevents\_time ON meta\_webhook\_events (received\_at)
+
+**Bảng zalo\_webhook\_events** (migration 0006): cùng cấu trúc và mục đích, dành cho sự kiện từ Zalo Bot.
 
 ## Nhóm F. Vận hành và kiểm toán
 

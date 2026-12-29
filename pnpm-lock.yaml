@@ -65,6 +65,9 @@ importers:
       '@app/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@app/zalo':
+        specifier: workspace:*
+        version: link:../../packages/zalo
       '@nestjs/common':
         specifier: ^10.4.15
         version: 10.4.22(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -133,6 +136,9 @@ importers:
       '@app/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@app/zalo':
+        specifier: workspace:*
+        version: link:../../packages/zalo
       '@nestjs/common':
         specifier: ^10.4.15
         version: 10.4.22(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -259,6 +265,9 @@ importers:
       '@app/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
 
   packages/shared-types:
     dependencies:
@@ -287,6 +296,18 @@ importers:
       '@types/pg':
         specifier: ^8.11.10
         version: 8.23.1
+
+  packages/zalo:
+    dependencies:
+      '@app/core-utils':
+        specifier: workspace:*
+        version: link:../core-utils
+      '@app/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
 
   tests: {}
 

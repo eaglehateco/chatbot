@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@app/shared-types": "workspace:*",
-    "@app/core-utils": "workspace:*"
+    "@app/core-utils": "workspace:*",
+    "zod": "^3.24.2"
   }
 }

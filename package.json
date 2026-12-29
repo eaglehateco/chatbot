@@ -26,6 +26,10 @@
     "import:xlsx": "tsx db/import/cli.ts",
     "import:template": "tsx db/import/template-cli.ts",
     "worker:cleanup": "tsx apps/worker/src/jobs/cleanup/cli.ts",
+    "handoff:channels": "tsx db/scripts/handoff-channels.ts",
+    "ops:staff-link": "tsx db/scripts/staff-link.ts",
+    "meta:set-token": "tsx apps/worker/src/cli/meta-set-token.ts",
+    "zalo:set-webhook": "tsx apps/worker/src/cli/zalo-set-webhook.ts",
     "eval:retrieval": "tsx eval/retrieval/run.ts",
     "prepare": "husky"
   },

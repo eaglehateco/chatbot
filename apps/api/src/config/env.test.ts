@@ -110,4 +110,13 @@ describe('API loadConfig', () => {
     expect(() => loadConfig(env)).not.toThrow();
     expect(() => loadConfig({ ...env, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
   });
+
+  it('biến Zalo để trống nghĩa là chưa cấu hình; secret quá ngắn bị từ chối', () => {
+    expect(
+      loadConfig(createValidEnv({ ZALO_BOT_TOKEN: '', ZALO_WEBHOOK_SECRET: ' ' })).ZALO_BOT_TOKEN,
+    ).toBe(undefined);
+    expect(() => loadConfig(createValidEnv({ ZALO_WEBHOOK_SECRET: 'ngan' }))).toThrow(
+      /ZALO_WEBHOOK_SECRET/,
+    );
+  });
 });

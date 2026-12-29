@@ -8,6 +8,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1_000;
 export interface CleanupStats {
   outboxDoneDeleted: number;
   metaWebhooksDeleted: number;
+  zaloWebhooksDeleted: number;
 }
 
 export interface CleanupOptions {
@@ -15,10 +16,36 @@ export interface CleanupOptions {
   webhookRetentionDays?: number | undefined;
 }
 
+const DELETE_WEBHOOK_EVENTS_SQL = {
+  meta_webhook_events: 'DELETE FROM meta_webhook_events WHERE received_at < $1',
+  zalo_webhook_events: 'DELETE FROM zalo_webhook_events WHERE received_at < $1',
+} as const;
+
+async function deleteOldWebhookEvents(
+  db: Db,
+  logger: Logger,
+  table: keyof typeof DELETE_WEBHOOK_EVENTS_SQL,
+  cutoff: Date,
+): Promise<number> {
+  const check = await db.query<{ exists: string | null }>(
+    `SELECT to_regclass($1)::text AS exists`,
+    [`public.${table}`],
+  );
+  if (!check.rows[0]?.exists) return 0;
+  try {
+    return (await db.query(DELETE_WEBHOOK_EVENTS_SQL[table], [cutoff])).rowCount;
+  } catch (err) {
+    if ((err as { code?: string }).code !== '42501') throw err;
+    logger.warn(`Current DB role lacks DELETE privilege on ${table}; skipping`);
+    return 0;
+  }
+}
+
 /**
  * Daily retention cleanup job:
  * - Deletes `outbox_events` with `status = 'done'` older than 30 days.
- * - Deletes `meta_webhook_events` older than 90 days (if table exists and role has DELETE privilege).
+ * - Deletes `meta_webhook_events` and `zalo_webhook_events` older than 90 days (if the table exists
+ *   and the role has DELETE privilege).
  */
 export async function runCleanupJob(
   db: Db,
@@ -41,27 +68,24 @@ export async function runCleanupJob(
   );
   const outboxDoneDeleted = outboxRes.rowCount;
 
-  let metaWebhooksDeleted = 0;
-  const tblCheck = await db.query<{ exists: string | null }>(
-    `SELECT to_regclass('public.meta_webhook_events')::text AS exists`,
+  const metaWebhooksDeleted = await deleteOldWebhookEvents(
+    db,
+    logger,
+    'meta_webhook_events',
+    webhookCutoff,
   );
-  if (tblCheck.rows[0]?.exists) {
-    try {
-      const webhookRes = await db.query(`DELETE FROM meta_webhook_events WHERE received_at < $1`, [
-        webhookCutoff,
-      ]);
-      metaWebhooksDeleted = webhookRes.rowCount;
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code === '42501') {
-        logger.warn('Current DB role lacks DELETE privilege on meta_webhook_events; skipping');
-      } else {
-        throw err;
-      }
-    }
-  }
+  const zaloWebhooksDeleted = await deleteOldWebhookEvents(
+    db,
+    logger,
+    'zalo_webhook_events',
+    webhookCutoff,
+  );
 
-  const stats: CleanupStats = { outboxDoneDeleted, metaWebhooksDeleted };
+  const stats: CleanupStats = {
+    outboxDoneDeleted,
+    metaWebhooksDeleted,
+    zaloWebhooksDeleted,
+  };
   logger.info(stats, 'Completed worker retention cleanup job');
   return stats;
 }

@@ -6,7 +6,7 @@
 - Widget nhúng website bằng 1 thẻ `<script>`. Khách nhập họ tên + (SĐT hoặc email) + đồng ý xử lý dữ liệu rồi mới chat.
 - Trợ lý AI (mặc định Gemini, qua lớp adapter, thêm nhà cung cấp khác bằng cấu hình) đóng vai nhân viên kinh doanh bất động sản.
 - Dữ liệu dự án nằm trong PostgreSQL 16 + pgvector tự host. AI tra cứu bằng tìm kiếm lai (vector + full-text) và các hàm SQL có tham số (`search_units`, `hybrid_search`).
-- Không có dữ liệu để trả lời thì: tạo `handoff_tickets` + sự kiện `outbox_events`, trả khách câu mẫu cố định, worker báo nhân viên trực qua **Facebook Messenger**. Nhân viên (đã liên kết bằng `DANGKY <mã>`) nhắn Page: `BATDAU`, `NHAN <số>` (hoặc bấm nút "Nhận xử lý"), `XONG <số> <ghi chú>`, `DS`, `NGHI`. Cửa sổ nhắn tin Messenger chỉ **24 giờ** kể từ tin cuối của nhân viên.
+- Không có dữ liệu để trả lời thì: tạo `handoff_tickets` + sự kiện `outbox_events`, trả khách câu mẫu cố định, worker báo nhân viên trực qua **Facebook Messenger** và/hoặc **Zalo Bot** (bật/tắt theo site trong `sites.handoff_config.channels`, xem `docs/handoff-channels.md`). Nhân viên (đã liên kết bằng `DANGKY <mã>`) nhắn Page: `BATDAU`, `NHAN <số>` (hoặc bấm nút "Nhận xử lý"), `XONG <số> <ghi chú>`, `DS`, `NGHI`. Cửa sổ nhắn tin Messenger chỉ **24 giờ** kể từ tin cuối của nhân viên.
 - Khách trên website KHÔNG có Messenger PSID; hệ thống không nhắn Messenger cho khách. Nhân viên chủ động gọi/nhắn khách bằng SĐT.
 
 ## 2. BA QUY TẮC BẤT BIẾN (không bao giờ nới lỏng)
@@ -50,13 +50,14 @@ Không đoán host/cổng/mật khẩu: lấy từ `.env.local`; thiếu thì d�
 
 ## 4. Cấu trúc repo và QUYỀN SỞ HỮU THƯ MỤC
 ```
-apps/api/src/{config,common,modules/{widget,leads,chat,orchestrator,retrieval,llm,handoff,meta,profile,health}}
+apps/api/src/{config,common,modules/{widget,leads,chat,orchestrator,retrieval,llm,handoff,meta,zalo,profile,health}}
 apps/worker/src/{runner,jobs}
 apps/widget/            (Preact)
 packages/shared-types/  (hợp đồng, zod schema)        <- chỉ T00 sửa; agent khác chỉ ĐỌC
 packages/core-utils/    (crypto, pii, vn-format, FakeEmbeddingProvider)  <- T02
 packages/llm/           (LLMProvider, Gemini, Resilient, Fake)           <- T07
 packages/meta/          (MessengerClient, PageTokenService, chữ ký webhook, parser lệnh, dựng tin)  <- T10
+packages/zalo/          (ZaloBotClient, webhook, gửi tin Zalo Bot)                      <- T10
 packages/test-infra/    (@app/test-infra: DB/Redis test cục bộ)       <- khung T00, nội dung T01
 packages/handoff/       (HandoffService, repository ticket, nhận/đóng nguyên tử)           <- T10
 db/{migrations,seed,import}/   eval/   ops/   docs/

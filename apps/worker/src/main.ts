@@ -17,6 +17,8 @@ import {
   createChunkRebuildHandler,
   createEmbedChunkHandler,
   createEmbeddingProvider,
+  createHandoffNotifyHandler,
+  createHandoffNotifyOptions,
   RedisEmbeddingCache,
   runCleanupJob,
   sweepPendingAndFailedChunks,
@@ -86,6 +88,10 @@ async function bootstrap(): Promise<void> {
   runner.registerHandler(
     'embed.chunk',
     createEmbedChunkHandler({ provider: embeddingProvider, cache: embeddingCache }),
+  );
+  runner.registerHandler(
+    'handoff.notify',
+    createHandoffNotifyHandler(createHandoffNotifyOptions(config, db, clock, logger)),
   );
   runner.start();
 

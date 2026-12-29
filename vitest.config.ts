@@ -8,6 +8,7 @@ export default defineConfig({
       '@app/core-utils': path.resolve(__dirname, 'packages/core-utils/src/index.ts'),
       '@app/llm': path.resolve(__dirname, 'packages/llm/src/index.ts'),
       '@app/meta': path.resolve(__dirname, 'packages/meta/src/index.ts'),
+      '@app/zalo': path.resolve(__dirname, 'packages/zalo/src/index.ts'),
       '@app/handoff': path.resolve(__dirname, 'packages/handoff/src/index.ts'),
       '@app/test-infra': path.resolve(__dirname, 'packages/test-infra/src/index.ts'),
     },

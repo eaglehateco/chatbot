@@ -14,6 +14,7 @@ export const MESSENGER_MIN_REMAINING_MIN = 5;
 export const DB_NAME_PREFIX = 'chatbox_';
 export const REDIS_KEY_PREFIX = 'chatbox:';
 export const DEFAULT_META_GRAPH_BASE_URL = 'https://graph.facebook.com';
+export const DEFAULT_ZALO_BOT_BASE_URL = 'https://bot-api.zaloplatforms.com';
 
 /**
  * Fixed customer replies (canonical source of truth — T08 and T09 MUST import from here,

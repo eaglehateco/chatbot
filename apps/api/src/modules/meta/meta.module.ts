@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { StaffInboundModule } from '../../common/staff-inbound';
+import { MetaController } from './meta.controller';
 
-// Skeleton module created by T00. Implemented by T10.
-@Module({})
+@Module({ imports: [StaffInboundModule], controllers: [MetaController] })
 export class MetaModule {}

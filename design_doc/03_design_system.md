@@ -732,6 +732,8 @@ data: {"answerable":false,"handoff":true,"ticket\_no":1042}
 
 # 9. Tích hợp Facebook Messenger
 
+> **Bổ sung 29/12/2026:** ticket có thể gửi qua Messenger (Send API hoặc webhook trung gian) và/hoặc Zalo Bot, bật/tắt theo từng site. Xem `docs/handoff-channels.md`.
+
 ## 9.1 Điều kiện và hạn chế cần nhớ
 
 * Gửi tin: Send API của Messenger Platform, POST /me/messages trên Graph API bằng **Page access token**; người nhận xác định bằng PSID (Page-scoped ID). Số phiên bản Graph API lấy từ cấu hình META\_GRAPH\_VERSION, không đóng cứng trong mã. Văn bản tối đa 2.000 ký tự.

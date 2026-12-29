@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   CHAT_DEADLINE_MS,
   DEFAULT_META_GRAPH_BASE_URL,
+  DEFAULT_ZALO_BOT_BASE_URL,
   HANDOFF_MAX_PER_CUSTOMER_PER_HOUR,
   HANDOFF_MERGE_WINDOW_MIN,
   HISTORY_TURNS,
@@ -96,6 +97,14 @@ const TrustedProxiesSchema = z.string().superRefine((raw, ctx) => {
   }
 });
 
+/** `NAME=` in .env.local means "not set" */
+function optionalEnv<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    schema.optional(),
+  );
+}
+
 const ApiEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
@@ -128,6 +137,9 @@ const ApiEnvSchema = z
     META_VERIFY_TOKEN: z.string().min(1).optional(),
     META_GRAPH_VERSION: z.string().min(1).optional(),
     META_GRAPH_BASE_URL: z.string().url().default(DEFAULT_META_GRAPH_BASE_URL),
+    ZALO_BOT_TOKEN: optionalEnv(z.string().trim().min(1)),
+    ZALO_WEBHOOK_SECRET: optionalEnv(z.string().trim().min(16).max(256)),
+    ZALO_BOT_BASE_URL: z.string().url().default(DEFAULT_ZALO_BOT_BASE_URL),
     TURNSTILE_SITE_KEY: z.string().optional(),
     TURNSTILE_SECRET: z.string().min(1).optional(),
     SMTP_URL: z.string().url().optional(),
@@ -172,6 +184,13 @@ const ApiEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['META_GRAPH_BASE_URL'],
         message: `Must equal ${DEFAULT_META_GRAPH_BASE_URL} in production`,
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.ZALO_BOT_BASE_URL !== DEFAULT_ZALO_BOT_BASE_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ZALO_BOT_BASE_URL'],
+        message: `Must equal ${DEFAULT_ZALO_BOT_BASE_URL} in production`,
       });
     }
     if (data.NODE_ENV === 'production' && data.COOKIE_SECURE === 'false') {

@@ -51,7 +51,8 @@ runner.registerHandler('handoff.notify', createMyHandler(), {
 - Lỗi embedding: chỉ lỗi do nội dung mới đánh dấu `failed`. Lỗi mạng, 429/5xx và lỗi không rõ được ném ra để runner thử lại. Nếu mọi chunk trong lô đều bị từ chối mà không rõ do nội dung (thường là sai API key), chunk vẫn giữ `pending`.
 - Quét khi khởi động và mỗi 5 phút (`sweepPendingAndFailedChunks`): đẩy lại `pending` quá 5 phút và `failed` (tối đa 3 lần/ngày), bỏ qua chunk đang có sự kiện chờ.
 - Quét khi khởi động và mỗi 5 phút (`sweepPolicyValidity`): tạo `chunk.rebuild` cho dự án có chính sách vừa bắt đầu hoặc vừa hết hạn, tính theo ngày Việt Nam.
-- Dọn dẹp (`pnpm worker:cleanup`): xóa `outbox_events` `done` > 30 ngày và `meta_webhook_events` > 90 ngày.
+- Dọn dẹp (`pnpm worker:cleanup`): xóa `outbox_events` `done` > 30 ngày và `meta_webhook_events`, `zalo_webhook_events` > 90 ngày.
+- `handoff.notify`: gửi ticket tới nhân viên đang trong ca qua các kênh đang bật của site. Người đã nhận tin không bị gửi lại khi sự kiện chạy lại; chưa có ai để gửi thì hoãn 60 giây. Chi tiết: [handoff-channels.md](handoff-channels.md).
 
 ## 4. Xử lý sự kiện `dead` (vận hành)
 

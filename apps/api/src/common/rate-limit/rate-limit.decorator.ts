@@ -46,6 +46,14 @@ export const RATE_LIMIT_CHAT_IP_MIN: RateLimitRule = {
   windowSec: 60,
 };
 
+/** Webhooks come from a few platform servers, so this only stops floods from elsewhere */
+export const RATE_LIMIT_WEBHOOK_IP_MIN: RateLimitRule = {
+  name: 'webhook_ip_1m',
+  keyBy: 'ip',
+  limit: 600,
+  windowSec: 60,
+};
+
 export function RateLimit(...rules: RateLimitRule[]): MethodDecorator & ClassDecorator {
   return SetMetadata(RATE_LIMIT_META_KEY, rules);
 }

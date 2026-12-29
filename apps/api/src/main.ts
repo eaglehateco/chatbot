@@ -20,6 +20,8 @@ export async function createApiApp(
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule.forRoot(probes), adapter, {
     logger: false,
+    // Meta signs the exact bytes of the request, see modules/meta
+    rawBody: true,
   });
 
   app.useGlobalFilters(new GlobalExceptionFilter(logger));

@@ -376,10 +376,17 @@ describe.skipIf(skipInUnitOnlyCi)(
          VALUES ('ev_old_95d', 'message', '{}', $1), ('ev_new_1d', 'message', '{}', $2)`,
         [oldWebhookDate, clock.now()],
       );
+      await workerDb.query(
+        `INSERT INTO zalo_webhook_events (event_id, event_name, payload, received_at)
+         VALUES ('zl_old_95d', 'message.text.received', '{}', $1),
+                ('zl_new_1d', 'message.text.received', '{}', $2)`,
+        [oldWebhookDate, clock.now()],
+      );
 
       const cleaned = await runCleanupJob(workerDb, clock, silentLogger);
       expect(cleaned.outboxDoneDeleted).toBeGreaterThanOrEqual(1);
       expect(cleaned.metaWebhooksDeleted).toBe(1);
+      expect(cleaned.zaloWebhooksDeleted).toBe(1);
 
       const stillRecent = await workerDb.query<{ event_id: string }>(
         `SELECT event_id FROM meta_webhook_events WHERE event_id = 'ev_new_1d'`,

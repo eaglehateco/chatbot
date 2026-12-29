@@ -6,5 +6,7 @@ export * from './retrieval';
 export * from './orchestrator';
 export * from './handoff';
 export * from './meta';
+export * from './channels';
+export * from './zalo';
 export * from './constants';
 export * from './schemas';

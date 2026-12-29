@@ -11,6 +11,7 @@ const API_MODULES = [
   'llm',
   'handoff',
   'meta',
+  'zalo',
   'profile',
   'health',
 ];
@@ -97,11 +98,12 @@ export default tseslint.config(
       ],
     },
   },
-  // 3. packages/{llm,meta,handoff}: may only depend on @app/shared-types and @app/core-utils (never each other)
+  // 3. packages/{llm,meta,zalo,handoff}: may only depend on @app/shared-types and @app/core-utils (never each other)
   {
     files: [
       'packages/llm/**/*.{ts,tsx}',
       'packages/meta/**/*.{ts,tsx}',
+      'packages/zalo/**/*.{ts,tsx}',
       'packages/handoff/**/*.{ts,tsx}',
     ],
     ignores: ['**/*.{test,spec}.{ts,tsx}'],
@@ -113,7 +115,7 @@ export default tseslint.config(
             {
               group: ['@app/*', '!@app/shared-types', '!@app/core-utils'],
               message:
-                'Domain packages (@app/llm, @app/meta, @app/handoff) may only depend on @app/shared-types and @app/core-utils, never on each other or @app/test-infra.',
+                'Domain packages (@app/llm, @app/meta, @app/zalo, @app/handoff) may only depend on @app/shared-types and @app/core-utils, never on each other or @app/test-infra.',
             },
           ],
         },
@@ -124,6 +126,7 @@ export default tseslint.config(
     files: [
       'packages/llm/**/*.{test,spec}.{ts,tsx}',
       'packages/meta/**/*.{test,spec}.{ts,tsx}',
+      'packages/zalo/**/*.{test,spec}.{ts,tsx}',
       'packages/handoff/**/*.{test,spec}.{ts,tsx}',
     ],
     rules: {
